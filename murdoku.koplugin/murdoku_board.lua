@@ -17,12 +17,52 @@ local Size = require("ui/size")
 local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
 local Puzzle = require("murdoku_puzzle")
+local Textures = require("murdoku_textures")
 local Screen = Device.screen
 
 local C = Blitbuffer
-local AREA_TINTS = { C.COLOR_WHITE, C.COLOR_GRAY_E, C.Color8(0xF6), C.COLOR_GRAY_D }
--- Squares nobody can stand on: dark fill, white icon/label.
-local BLOCKED = C.Color8(0x58)
+-- Squares nobody can stand on: dark fill, white icon/label. The fill is inset
+-- so the room's floor still shows around it.
+local BLOCKED = C.Color8(0x5E)
+
+-- Each area gets its own floor pattern, as on murdoku.com, so rooms can be told
+-- apart at a glance even in greys. Neighbouring areas never share a pattern.
+-- bg = floor grey, ink = pattern grey (kept light so icons and marks stay crisp).
+local FLOORS = {
+    checker = { bg = 0xFF, ink = 0xE3 },
+    planks  = { bg = 0xF3, ink = 0xB4 },
+    hatch   = { bg = 0xFF, ink = 0xC4 },
+    dots    = { bg = 0xEC, ink = 0x9C },
+    grid    = { bg = 0xF7, ink = 0xC8 },
+    plain   = { bg = 0xE0, ink = nil },
+}
+local FLOOR_ORDER = { "checker", "planks", "hatch", "dots", "grid", "plain" }
+-- murdoku.com texture ids -> the closest pattern
+local FLOOR_BY_TEXTURE = {
+    [1] = "checker", [4] = "checker", [8] = "checker", [15] = "checker", [16] = "checker", [29] = "checker",
+    [3] = "planks", [7] = "hatch", [10] = "dots", [11] = "dots", [19] = "dots", [12] = "hatch",
+    [2] = "grid", [21] = "grid", [22] = "grid",
+}
+local FLOOR_BY_WORD = { tiles = "checker", wood = "planks", grass = "dots", sand = "dots", water = "hatch", cobble = "grid" }
+
+local function hexColor(hex)
+    local r, g, b = hex:match("^#(%x%x)(%x%x)(%x%x)$")
+    if not r then return nil end
+    return tonumber(r, 16), tonumber(g, 16), tonumber(b, 16)
+end
+
+-- Mix an RGB triple towards black (k > 0) or white (k < 0).
+local function shade(r, g, b, k)
+    local t = k > 0 and 0 or 255
+    k = math.abs(k)
+    return math.floor(r + (t - r) * k), math.floor(g + (t - g) * k), math.floor(b + (t - b) * k)
+end
+
+local function rgb(r, g, b) return C.ColorRGB32(r, g, b, 0xFF) end
+
+local function useColor()
+    return Screen.isColorEnabled and Screen:isColorEnabled() or false
+end
 
 -- Font:getFace() scales sizes by DPI; we want exact pixel sizes.
 local function face(name, px)
@@ -100,16 +140,17 @@ function Board:init()
     self.grid_h = cell * p.h
     self.dimen = Geom:new{ x = 0, y = 0, w = self.grid_w + self.label_w, h = self.grid_h + self.label_h }
 
-    self.thick = math.max(3, math.floor(cell / 14))
+    -- heavy walls between areas, like murdoku.com
+    self.thick = math.max(4, math.floor(cell / 9))
     self.thin = 1
     self.f_letter = face("NotoSans-Bold.ttf", cell * 0.62)
     self.f_object = face("NotoSans-Regular.ttf", math.max(10, cell * 0.2))
     self.f_object_small = face("NotoSans-Regular.ttf", math.max(9, cell * 0.15))
-    self.f_room = face("NotoSans-Bold.ttf", math.max(9, cell * 0.17))
-    self.f_room_small = face("NotoSans-Bold.ttf", math.max(8, cell * 0.13))
+    self.f_room = face("NotoSans-Bold.ttf", math.max(10, cell * 0.2))
+    self.f_room_small = face("NotoSans-Bold.ttf", math.max(9, cell * 0.155))
     self.f_note = face("NotoSans-Bold.ttf", math.max(9, cell * 0.21))
 
-    self:computeTints()
+    self:computeFloors()
     self:computeRoomLabels()
 
     local range = function() return self.dimen end
@@ -120,8 +161,9 @@ function Board:init()
     }
 end
 
--- Greedy colouring so neighbouring areas get different light greys.
-function Board:computeTints()
+-- Greedy colouring so neighbouring areas get different floors: the pattern the
+-- site uses for that room when it is free, else the first one no neighbour has.
+function Board:computeFloors()
     local p = self.puzzle
     local neighbours = {}
     for r = 1, p.h do
@@ -141,16 +183,159 @@ function Board:computeTints()
     local areas = {}
     for a in pairs(p.rooms) do table.insert(areas, a) end
     table.sort(areas)
-    self.tint = {}
+    self.floor = {}
     for _, a in ipairs(areas) do
         local used = {}
         for n in pairs(neighbours[a] or {}) do
-            if self.tint[n] then used[self.tint[n]] = true end
+            if self.floor[n] then used[self.floor[n]] = true end
         end
-        local pick = 1
-        while used[pick] and pick < #AREA_TINTS do pick = pick + 1 end
-        self.tint[a] = pick
+        local room = p.rooms[a]
+        local want = FLOOR_BY_TEXTURE[room.texture or -1]
+        if not want then
+            local painter = Textures.forName(room.name)
+            for word, pattern in pairs(FLOOR_BY_WORD) do
+                if painter and Textures[word] == painter then want = pattern end
+            end
+        end
+        -- 1) the site's pattern if no other room has it yet, 2) any pattern no
+        -- room has yet, 3) the site's pattern if no neighbour has it, 4) any
+        -- pattern no neighbour has
+        local taken = {}
+        for _, f in pairs(self.floor) do taken[f] = true end
+        local function first(skip)
+            for _, name in ipairs(FLOOR_ORDER) do
+                if not skip[name] then return name end
+            end
+        end
+        local pick
+        if want and not taken[want] then pick = want
+        else pick = first(taken) end
+        if not pick then
+            if want and not used[want] then pick = want else pick = first(used) or "plain" end
+        end
+        self.floor[a] = pick
     end
+
+    -- Paint colours per area: greys on e-ink, the site's room colours on colour screens.
+    self.paint = {}
+    local color = useColor()
+    for _, a in ipairs(areas) do
+        local f = FLOORS[self.floor[a]]
+        local kind_checker = self.floor[a] == "checker"
+        local rr, gg, bb = hexColor(p.rooms[a].color or "")
+        local entry = {}
+        if color and rr then
+            entry.bg = rgb(rr, gg, bb)
+            if f.ink then entry.ink = rgb(shade(rr, gg, bb, kind_checker and 0.07 or 0.14)) end
+            entry.rug = rgb(shade(rr, gg, bb, 0.22))
+            entry.rug_edge = rgb(shade(rr, gg, bb, 0.55))
+        else
+            entry.bg = C.Color8(f.bg)
+            entry.ink = f.ink and C.Color8(f.ink)
+            entry.rug = C.Color8(0xC8)
+            entry.rug_edge = C.Color8(0x40)
+        end
+        self.paint[a] = entry
+    end
+end
+
+-- Floor pattern for one square, aligned to the grid so it flows across squares.
+function Board:paintFloor(bb, cell, cx, cy, cs, ox, oy)
+    local pt = self.paint[cell.area]
+    bb:paintRect(cx, cy, cs, cs, pt.bg)
+    if not (self.game.options.textures and pt.ink) then return end
+    local ink, kind = pt.ink, self.floor[cell.area]
+    local function rect(x, y, w, h)
+        local x0, y0 = math.max(x, cx), math.max(y, cy)
+        local x1, y1 = math.min(x + w, cx + cs), math.min(y + h, cy + cs)
+        if x1 > x0 and y1 > y0 then bb:paintRect(x0, y0, x1 - x0, y1 - y0, ink) end
+    end
+    local lx, ly = cx - ox, cy - oy -- square position inside the grid
+    if kind == "checker" then
+        -- three tiles per square, like the site's tiled floors
+        local s = cs / 3
+        for j = 0, 2 do
+            for i = 0, 2 do
+                local gi = math.floor((lx + i * s) / s + 0.5)
+                local gj = math.floor((ly + j * s) / s + 0.5)
+                if (gi + gj) % 2 == 0 then
+                    local x = cx + math.floor(i * s)
+                    local y = cy + math.floor(j * s)
+                    rect(x, y, cx + math.floor((i + 1) * s) - x, cy + math.floor((j + 1) * s) - y)
+                end
+            end
+        end
+    elseif kind == "planks" then
+        local ph = cs / 4
+        local t = math.max(1, math.floor(cs / 70))
+        for j = 0, 3 do
+            local y = cy + math.floor(j * ph)
+            rect(cx, y, cs, t)
+            -- staggered board ends
+            local row = math.floor((ly + j * ph) / ph + 0.5)
+            local off = ((row * 37) % 5) / 5
+            local jx = cx + math.floor(((off - lx / cs) % 1) * cs)
+            rect(jx, y, t, math.ceil(ph))
+        end
+    elseif kind == "hatch" then
+        local s = math.max(8, math.floor(cs / 6))
+        local t = math.max(2, math.floor(cs / 60))
+        for y = 0, cs - 1, t do
+            local gy = ly + y
+            -- one diagonal line every s pixels: x + y = k * s
+            local start = (s - ((lx + gy) % s)) % s
+            for x = start, cs - 1, s do rect(cx + x, cy + y, t, t) end
+        end
+    elseif kind == "dots" then
+        local s = cs / 5
+        local d = math.max(3, math.floor(cs / 28))
+        for j = 0, 4 do
+            for i = 0, 4 do
+                local row = math.floor((ly + j * s) / s + 0.5)
+                local x = cx + math.floor(i * s + s / 2 + ((row % 2 == 0) and s / 4 or -s / 4))
+                rect(x - math.floor(d / 2), cy + math.floor(j * s + s / 2) - math.floor(d / 2), d, d)
+            end
+        end
+    elseif kind == "grid" then
+        local s = cs / 2
+        local t = math.max(1, math.floor(cs / 80))
+        for k = 0, 1 do
+            rect(cx + math.floor(k * s), cy, t, cs)
+            rect(cx, cy + math.floor(k * s), cs, t)
+        end
+    end
+end
+
+function Board:isRug(r, c)
+    local p = self.puzzle
+    local n = p.cells[r] and p.cells[r][c]
+    return n and n.carpet and not n.void and Puzzle.standable(p, r, c) or false
+end
+
+-- Rugs are drawn as one piece spanning their squares (as on the site), so "on a
+-- carpet" is easy to see; the rug icon is no longer needed.
+function Board:paintRug(bb, r, c, cx, cy, cs)
+    local p = self.puzzle
+    local cell = p.cells[r][c]
+    local function same(rr, cc)
+        local n = p.cells[rr] and p.cells[rr][cc]
+        return n and n.area == cell.area and self:isRug(rr, cc)
+    end
+    local m = math.max(3, math.floor(cs * 0.1))
+    local e = math.max(2, math.floor(cs / 40))
+    local L = same(r, c - 1) and 0 or m
+    local R = same(r, c + 1) and 0 or m
+    local T = same(r - 1, c) and 0 or m
+    local B = same(r + 1, c) and 0 or m
+    local pt = self.paint[cell.area]
+    local x, y, w, h = cx + L, cy + T, cs - L - R, cs - T - B
+    bb:paintRect(x, y, w, h, pt.rug)
+    -- outer edge plus a thin inner line, like a bordered rug
+    local inner = math.max(2, math.floor(cs * 0.05))
+    if L > 0 then bb:paintRect(x, y, e, h, pt.rug_edge); bb:paintRect(x + e + inner, y + (T > 0 and e + inner or 0), 1, h - (T > 0 and e + inner or 0) - (B > 0 and e + inner or 0), pt.rug_edge) end
+    if R > 0 then bb:paintRect(x + w - e, y, e, h, pt.rug_edge); bb:paintRect(x + w - e - inner - 1, y + (T > 0 and e + inner or 0), 1, h - (T > 0 and e + inner or 0) - (B > 0 and e + inner or 0), pt.rug_edge) end
+    if T > 0 then bb:paintRect(x, y, w, e, pt.rug_edge); bb:paintRect(x + (L > 0 and e + inner or 0), y + e + inner, w - (L > 0 and e + inner or 0) - (R > 0 and e + inner or 0), 1, pt.rug_edge) end
+    if B > 0 then bb:paintRect(x, y + h - e, w, e, pt.rug_edge); bb:paintRect(x + (L > 0 and e + inner or 0), y + h - e - inner - 1, w - (L > 0 and e + inner or 0) - (R > 0 and e + inner or 0), 1, pt.rug_edge) end
 end
 
 -- Each area's name is written at its top-left cell, spanning the run of
@@ -246,28 +431,13 @@ function Board:paintObject(bb, id, obj, blocked, cx, cy, cs, marked)
     end
 end
 
-local Textures = require("murdoku_textures")
-
-function Board:paintTexture(bb, cell, cx, cy, cs)
-    if not self.game.options.textures then return end
-    self.tex = self.tex or {}
-    local t = self.tex[cell.area]
-    if t == nil then
-        local room = self.puzzle.rooms[cell.area]
-        t = Textures.forName(room and room.name) or false
-        self.tex[cell.area] = t
-    end
-    if t then
-        local tint = self.tint[cell.area]
-        t(bb, cx, cy, cs, cs, tint == 4 and C.Color8(0xC4) or C.Color8(0xDD))
-    end
-end
-
--- Clue highlight: a light frame inside the square.
+-- Clue highlight: a dark frame with a white edge, so it shows on any floor.
 function Board:paintHighlight(bb, cx, cy, cs)
-    local t = math.max(3, math.floor(cs / 14))
-    local inset = math.max(2, math.floor(cs * 0.06)) + math.floor(self.thick / 2)
-    bb:paintBorder(cx + inset, cy + inset, cs - 2 * inset, cs - 2 * inset, t, C.COLOR_GRAY_6)
+    local t = math.max(3, math.floor(cs / 16))
+    local inset = math.max(2, math.floor(cs * 0.05)) + math.floor(self.thick / 2)
+    local w = cs - 2 * inset
+    bb:paintBorder(cx + inset - 2, cy + inset - 2, w + 4, w + 4, t + 4, C.COLOR_WHITE)
+    bb:paintBorder(cx + inset, cy + inset, w, w, t, C.Color8(0x50))
 end
 
 function Board:paintTo(bb, x, y)
@@ -305,35 +475,21 @@ function Board:paintTo(bb, x, y)
             local standable = Puzzle.standable(p, r, c)
             local who = occupant[k]
 
-            -- background: blocked squares are dark, everything standable is light
+            -- background: the room's floor everywhere; blocked squares get a dark
+            -- tile inset in it, so the room still reads around obstacles
             local obj = Puzzle.objectInfo(cell.obj)
             local blocked = not cell.void and not standable
             if cell.void then
                 bb:paintRect(cx, cy, cs, cs, C.COLOR_GRAY_2)
-            elseif blocked then
-                bb:paintRect(cx, cy, cs, cs, BLOCKED)
             else
-                bb:paintRect(cx, cy, cs, cs, AREA_TINTS[self.tint[cell.area]] or C.COLOR_WHITE)
-                self:paintTexture(bb, cell, cx, cy, cs)
-                if hl[k] then self:paintHighlight(bb, cx, cy, cs) end
-            end
-            if cell.carpet and not cell.void and not blocked then
-                -- rug icon: full size on a bare carpet, small in the corner under an object
-                local alone = not obj
-                local size = math.floor(cs * (alone and 0.62 or 0.3))
-                local img = self:icon(5, false, size)
-                if img and not (who and alone) then
-                    local ix, iy
-                    if alone then
-                        ix = math.floor(cx + (cs - size) / 2)
-                        iy = math.floor(cy + (cs - size) / 2 + cs * 0.06)
-                    else
-                        local pad = math.max(2, math.floor(cs * 0.04))
-                        ix, iy = cx + cs - size - pad, cy + cs - size - pad
-                    end
-                    img:paintTo(bb, ix, iy)
-                    if state.marks[k] then bb:lightenRect(ix, iy, size, size, 0.65) end
+                self:paintFloor(bb, cell, cx, cy, cs, ox, oy)
+                if blocked then
+                    local m = math.max(3, math.floor(cs * 0.07))
+                    bb:paintRect(cx + m, cy + m, cs - 2 * m, cs - 2 * m, BLOCKED)
+                elseif cell.carpet then
+                    self:paintRug(bb, r, c, cx, cy, cs)
                 end
+                if hl[k] and not blocked then self:paintHighlight(bb, cx, cy, cs) end
             end
 
             -- object
@@ -399,14 +555,14 @@ function Board:paintTo(bb, x, y)
             if right then
                 if right.area ~= cell.area then
                     bb:paintRect(cx + cs - math.floor(self.thick / 2), cy, self.thick, cs, C.COLOR_BLACK)
-                else
+                elseif not (self:isRug(r, c) and self:isRug(r, c + 1)) then
                     bb:paintRect(cx + cs, cy, self.thin, cs, C.COLOR_GRAY_9)
                 end
             end
             if below then
                 if below.area ~= cell.area then
                     bb:paintRect(cx, cy + cs - math.floor(self.thick / 2), cs, self.thick, C.COLOR_BLACK)
-                else
+                elseif not (self:isRug(r, c) and self:isRug(r + 1, c)) then
                     bb:paintRect(cx, cy + cs, cs, self.thin, C.COLOR_GRAY_9)
                 end
             end
@@ -448,8 +604,8 @@ function Board:paintTo(bb, x, y)
             local r, c = key:match("(%d+),(%d+)")
             r, c = tonumber(r), tonumber(c)
             local cx, cy = ox + (c - 1) * cs, oy + (r - 1) * cs
-            local max_w = info.span * cs - 2 * pad - self.thick
-            local lx, ly = cx + pad + math.floor(self.thick / 2), cy + math.floor(self.thick / 2)
+            local max_w = info.span * cs - 4 * pad - self.thick
+            local lx, ly = cx + pad + math.floor(self.thick / 2), cy + math.floor(self.thick / 2) - 1
             -- full name at the normal size, then smaller, then on two lines,
             -- and only then shortened
             local lines, font
@@ -472,8 +628,10 @@ function Board:paintTo(bb, x, y)
                 if text ~= "" then
                     local w = textWidth(font, text, true)
                     local y = ly + (n - 1) * h
-                    bb:paintRect(lx - 2, y, w + 4, h, C.COLOR_WHITE)
-                    drawLeft(bb, font, text, lx, y, C.COLOR_BLACK, true)
+                    -- white on black, like the site's bold outlined room names
+                    local padx = math.max(3, math.floor(h * 0.25))
+                    bb:paintRect(lx - padx, y, w + 2 * padx, h, C.COLOR_BLACK)
+                    drawLeft(bb, font, text, lx, y, C.COLOR_WHITE, true)
                 end
             end
         end

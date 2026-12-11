@@ -1,5 +1,10 @@
 # Murdoku for KOReader
 
+> **This fork** ([PazGia/murdoku.koplugin](https://github.com/PazGia/murdoku.koplugin)) changes the board's look so it is
+> closer to murdoku.com and easier to read on e-ink: every room gets its own floor pattern (the site's room colours on
+> colour screens), rugs are drawn as one piece, walls and room names are bolder, and murdoku.com cases are listed first.
+> Everything else is the original plugin by [ratherDashing](https://github.com/ratherDashing/murdoku.koplugin).
+
 An **unofficial** [KOReader](https://koreader.rocks) plugin for playing the free
 [Murdoku](https://murdoku.com) logic-mystery cases on an e-reader, designed for
 touch so **no stylus or pen is needed**. Built and tested for the Kindle Paperwhite

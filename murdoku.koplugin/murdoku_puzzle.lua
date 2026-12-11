@@ -179,6 +179,10 @@ function Puzzle.parse(data, id)
     for code, room in pairs(p.rooms) do
         local name = trim(flat["room_name_" .. code])
         room.name = name ~= "" and name or ("Area " .. code)
+        -- Floor look from the site, so the board can echo murdoku.com's rooms.
+        local color = trim(flat["room_color_" .. code])
+        if color:match("^#%x%x%x%x%x%x$") then room.color = color end
+        room.texture = int(flat["room_texture_" .. code])
     end
     local rx, ry, cs = num(P.grid_rx), num(P.grid_ry), num(P.cellsize)
     if not v2 and rx and ry and cs and cs > 0 then

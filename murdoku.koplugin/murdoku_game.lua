@@ -73,7 +73,7 @@ function Game:init()
     self.options = {
         room_names = Store.getOption("room_names", true),
         highlight = Store.getOption("highlight", true),
-        textures = Store.getOption("textures", false),
+        textures = Store.getOption("textures", true),
     }
     local saved = Store.loadState(p.id)
     self.state = {
@@ -690,7 +690,7 @@ function Game:showMenu()
                 callback = function() toggle("highlight"); self:updateHighlight(); self:refresh() end },
               { text = (self.options.room_names and "☑" or "☐") .. " Show area names",
                 callback = function() toggle("room_names") end } },
-            { { text = (self.options.textures and "☑" or "☐") .. " Area textures",
+            { { text = (self.options.textures and "☑" or "☐") .. " Room floor patterns",
                 callback = function() toggle("textures") end },
               { text = "Quick tips", callback = function() close(); self:showQuickTips() end } },
             { { text = "Clear X marks & notes", callback = function()

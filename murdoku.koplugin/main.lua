@@ -132,11 +132,16 @@ local SORT_KEYS = {
     size = function(e) return { gridCells(e), e.difficulty_rank, -e.release } end,
 }
 
+local SOURCE_RANK = { site = 0, original = 1, random = 2 }
+
 local function sortList(list, how)
     local keyfn = SORT_KEYS[how] or SORT_KEYS.newest
     local sorted = {}
     for i, e in ipairs(list) do
-        sorted[i] = { e = e, k = keyfn(e) }
+        -- murdoku.com cases always come first, then Originals, then Random
+        local k = keyfn(e)
+        table.insert(k, 1, SOURCE_RANK[e.source] or 9)
+        sorted[i] = { e = e, k = k }
     end
     table.sort(sorted, function(a, b)
         for i = 1, #a.k do
