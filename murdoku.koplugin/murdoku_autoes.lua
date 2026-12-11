@@ -508,7 +508,7 @@ local function hintSentence(ctx, s)
     -- closing sentences
     m1, m2 = s:match("^So (.+) must be at " .. TOKP .. "$")
     if m1 then
-        local nm, l = m1:match("^" .. TOKP .. " %\((.-)%\)$")
+        local nm, l = m1:match("^" .. TOKP .. " %((.-)%)$")
         if nm then
             local label = (l == "the victim") and "la víctima" or l
             return "Entonces " .. T(ctx, nm) .. " (" .. label .. ") tiene que estar en " .. sq(ctx, m2)
@@ -523,17 +523,17 @@ local function hintSentence(ctx, s)
         return T(ctx, m1) .. " es la única persona en " .. roomNp(T(ctx, m2)) .. " con " .. T(ctx, m3) .. ": ¡" .. T(ctx, m4) .. (fem and " es la asesina!" or " es el asesino!")
     end
     -- only one square ...
-    m1, m2 = s:match("^Only one square fits both parts of " .. TOKP .. "'s clue %\(" .. TOKP .. "%\)$")
+    m1, m2 = s:match("^Only one square fits both parts of " .. TOKP .. "'s clue %(" .. TOKP .. "%)$")
     if m1 then return "Una sola casilla cumple las dos partes de la pista de " .. T(ctx, m1) .. " (" .. qs(ctx, m2) .. ")" end
-    m1, m2 = s:match("^Only one square fits " .. TOKP .. "'s clue %\(" .. TOKP .. "%\)$")
+    m1, m2 = s:match("^Only one square fits " .. TOKP .. "'s clue %(" .. TOKP .. "%)$")
     if m1 then return "Una sola casilla cumple la pista de " .. T(ctx, m1) .. " (" .. qs(ctx, m2) .. ")" end
     m1 = s:match("^Only one square fits " .. TOKP .. "'s clue$")
     if m1 then return "Una sola casilla cumple la pista de " .. T(ctx, m1) end
-    m1, m2 = s:match("^That leaves only one possible square for " .. TOKP .. " that fits %a+ clue %\(" .. TOKP .. "%\)$")
+    m1, m2 = s:match("^That leaves only one possible square for " .. TOKP .. " that fits %a+ clue %(" .. TOKP .. "%)$")
     if m1 then return "Eso deja una sola casilla posible para " .. T(ctx, m1) .. " que cumpla su pista (" .. qs(ctx, m2) .. ")" end
     m1 = s:match("^That leaves only one possible square for " .. TOKP .. "$")
     if m1 then return "Eso deja una sola casilla posible para " .. T(ctx, m1) end
-    m1, m2, m3 = s:match("^With the rows and columns of (.-) crossed out, only one square is left for " .. TOKP .. " that fits %a+ clue %\(" .. TOKP .. "%\)$")
+    m1, m2, m3 = s:match("^With the rows and columns of (.-) crossed out, only one square is left for " .. TOKP .. " that fits %a+ clue %(" .. TOKP .. "%)$")
     if m1 then
         local l = listEs(ctx, m1)
         if l then return "Tachadas las filas y columnas de " .. l .. ", queda una sola casilla para " .. T(ctx, m2) .. " que cumpla su pista (" .. qs(ctx, m3) .. ")" end
@@ -546,7 +546,7 @@ local function hintSentence(ctx, s)
     -- trials
     m1, m2, m3 = s:match("^Suppose " .. TOKP .. " were at " .. TOKP .. ": then (.+)$")
     if m1 then
-        local why, tail = m3:match("^(.-)( %\(this takes a longer chain of steps%\))$")
+        local why, tail = m3:match("^(.-)( %(this takes a longer chain of steps%))$")
         local w = whyEs(ctx, why or m3)
         if w then
             return "Supongamos que " .. T(ctx, m1) .. " estuviera en " .. sq(ctx, m2) .. ": entonces " .. w
@@ -602,7 +602,7 @@ local function hintSentence(ctx, s)
     end
     m1, m2 = s:match("^Using (.-), some squares are ruled out for " .. TOKP .. "$")
     if m1 then local o = ownerEs(ctx, m1); if o then return "Con " .. o .. ", se descartan algunas casillas para " .. T(ctx, m2) end end
-    m1, m2 = s:match("^" .. TOKP .. "'s own clue %\(" .. TOKP .. "%\) rules out more squares$")
+    m1, m2 = s:match("^" .. TOKP .. "'s own clue %(" .. TOKP .. "%) rules out more squares$")
     if m1 then return "La propia pista de " .. T(ctx, m1) .. " (" .. qs(ctx, m2) .. ") descarta más casillas" end
     m1, m2 = s:match("^(.-) needs (.-) on a square that does not share %a+ row or column; that rules out squares for (.+)$")
     if m1 then
