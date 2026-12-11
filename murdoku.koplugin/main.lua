@@ -22,6 +22,8 @@ local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local logger = require("logger")
 local _ = require("murdoku_i18n")
+local Event = require("ui/event")
+local Screen = require("device").screen
 
 local TextViewer = require("ui/widget/textviewer")
 local Store = require("murdoku_store")
@@ -261,7 +263,7 @@ function Murdoku:buildItems()
     return items
 end
 
-function Murdoku:openCaseList()
+function Murdoku:openCaseList(skip_refresh)
     local show_retired = Store.getOption("show_retired", false)
     self.catalog = Store.cachedCatalog(show_retired)
     self.menu = Menu:new{
@@ -303,7 +305,9 @@ function Murdoku:openCaseList()
     end
     UIManager:show(self.menu)
     -- Fetch a fresh list if we've never got one, or quietly if already online.
-    if not self.catalog then
+    if skip_refresh then
+        return
+    elseif not self.catalog then
         self:refreshCatalog()
     elseif NetworkMgr:isOnline() then
         local fresh = withMessage(_("Checking for new cases…"), function()
@@ -316,7 +320,34 @@ function Murdoku:openCaseList()
     end
 end
 
+-- The list was sized for the orientation it was opened in; if the screen was
+-- rotated since (e.g. while playing), build it again for the new size.
+function Murdoku:fitMenu()
+    local m = self.menu
+    if not m or not m.dimen then return end
+    if m.dimen.w == Screen:getWidth() and m.dimen.h == Screen:getHeight() then return end
+    local page = m.page
+    UIManager:close(m)
+    self.menu = nil
+    self:openCaseList(true)
+    if page and self.menu and self.menu.onGotoPage then pcall(self.menu.onGotoPage, self.menu, page) end
+end
+
+function Murdoku:rotate()
+    local rota = Screen:getRotationMode()
+    -- portrait modes are even, landscape odd
+    local target = (rota % 2 == 0) and ((rota + 1) % 4) or ((rota + 3) % 4)
+    if self.ui then
+        self.ui:handleEvent(Event:new("SetRotationMode", target))
+    else
+        Screen:setRotationMode(target)
+    end
+    self:fitMenu()
+    UIManager:setDirty("all", "full")
+end
+
 function Murdoku:updateMenu()
+    self:fitMenu()
     if self.menu then
         self.menu:switchItemTable(nil, self:buildItems(), -1, nil, self:subtitle())
     end
@@ -386,6 +417,10 @@ function Murdoku:showListMenu()
     local buttons = {
         { { text = _("Language"), enabled = false } },
         { language("Español", "es"), language("English", "en") },
+        { { text = _("Rotate screen"), callback = function()
+            UIManager:close(dialog)
+            self:rotate()
+        end } },
         { { text = _("New random case…"), callback = function()
             UIManager:close(dialog)
             self:showRandomDialog()
