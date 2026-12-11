@@ -261,6 +261,10 @@ function SuspectPanel:paintTo(bb, x, y)
         local cx = x + col * self.card_w + gap
         local cy = y + self.strip_h + row * self.card_h + gap
         c.w:paintTo(bb, cx, cy)
+        -- someone already on the board: fade their card (back to normal when taken off)
+        if self.game.state.placed[c.i] and self.game.selected ~= c.i then
+            bb:lightenRect(cx, cy, self.card_w - 2 * gap, self.card_h - 2 * gap, 0.6)
+        end
         self.rects[k] = { i = c.i, x = cx, y = cy, w = self.card_w - 2 * gap, h = self.card_h - 2 * gap }
     end
 end

@@ -154,6 +154,8 @@ local ES = {
     ["Highlight clue squares"] = "Resaltar casillas de la pista",
     ["Show area names"] = "Mostrar nombres de zonas",
     ["Room floor patterns"] = "Pisos de cada sala",
+    ["Auto X on row and column"] = "X automáticas en fila y columna",
+    ["Argentine names (next case)"] = "Nombres argentinos (próximo caso)",
 
     -- cards (murdoku_cards.lua) and squares (murdoku_puzzle.lua)
     ["The victim"] = "La víctima",
@@ -330,5 +332,99 @@ setmetatable(I, {
         return s
     end,
 })
+
+I.NAMES_AR = {
+    ["Agnes"] = "Agustina",
+    ["Albert"] = "Alberto",
+    ["Amber"] = "Abril",
+    ["Amos"] = "Armando",
+    ["Angus"] = "Andrés",
+    ["Andy"] = "Andrés",
+    ["Arlo"] = "Ariel",
+    ["Barnaby"] = "Bautista",
+    ["Basil"] = "Baltasar",
+    ["Beatrix"] = "Beatriz",
+    ["Bella"] = "Belén",
+    ["Bert"] = "Bernardo",
+    ["Bonnie"] = "Bárbara",
+    ["Boris"] = "Benjamín",
+    ["Brent"] = "Brian",
+    ["Carissa"] = "Carolina",
+    ["Cecily"] = "Cecilia",
+    ["Cedric"] = "César",
+    ["Clement"] = "Clemente",
+    ["Conrad"] = "Claudio",
+    ["Cyril"] = "Cristian",
+    ["Dahlia"] = "Dalila",
+    ["Daisy"] = "Daniela",
+    ["Daryl"] = "Darío",
+    ["Desmond"] = "Damián",
+    ["Dexter"] = "Diego",
+    ["Dinah"] = "Diana",
+    ["Douglas"] = "Darío",
+    ["Duncan"] = "Domingo",
+    ["Edgar"] = "Edgardo",
+    ["Edith"] = "Eugenia",
+    ["Eleanor"] = "Eleonora",
+    ["Elliot"] = "Emiliano",
+    ["Emil"] = "Emilio",
+    ["Erin"] = "Estela",
+    ["Ernest"] = "Ernesto",
+    ["Esme"] = "Esmeralda",
+    ["Ezra"] = "Ezequiel",
+    ["Faye"] = "Fabiana",
+    ["Fergus"] = "Fernando",
+    ["Florence"] = "Florencia",
+    ["Floyd"] = "Facundo",
+    ["Frederick"] = "Federico",
+    ["Freya"] = "Francisca",
+    ["Gemma"] = "Gimena",
+    ["Gideon"] = "Gerónimo",
+    ["Gilbert"] = "Gabriel",
+    ["Gordon"] = "Gastón",
+    ["Grace"] = "Graciela",
+    ["Grant"] = "Germán",
+    ["Gus"] = "Gustavo",
+    ["Harriet"] = "Hilda",
+    ["Harvey"] = "Hernán",
+    ["Howard"] = "Horacio",
+    ["Valentine"] = "Valentina",
+    ["Valerie"] = "Valeria",
+    ["Vanessa"] = "Vanesa",
+    ["Vernon"] = "Valentín",
+    ["Vince"] = "Vicente",
+    ["Violet"] = "Violeta",
+    ["Virgil"] = "Valentino",
+    ["Vivian"] = "Viviana",
+}
+
+--- Swap English first names for Argentine ones, in every text of a case.
+-- Only names of this case's own characters are touched; if the new name would
+-- clash with another character of the case, the original is kept.
+-- `tables` are the flattened case / Spanish overlay (modified in place).
+function I.renameCase(flat, tables)
+    local own, used = {}, {}
+    local i = 1
+    while flat["char_name_" .. i] ~= nil do
+        local n = tostring(flat["char_name_" .. i]):gsub("^%s+", ""):gsub("%s+$", "")
+        own[#own + 1] = n
+        used[n] = true
+        i = i + 1
+    end
+    local map = {}
+    for _, n in ipairs(own) do
+        local new = I.NAMES_AR[n]
+        if new and not used[new] then map[n] = new; used[new] = true end
+    end
+    if next(map) == nil then return end
+    local function fix(str)
+        return (str:gsub("%a+", function(w) return map[w] end))
+    end
+    for _, t in ipairs(tables) do
+        for k, v in pairs(t) do
+            if type(v) == "string" then t[k] = fix(v) end
+        end
+    end
+end
 
 return I

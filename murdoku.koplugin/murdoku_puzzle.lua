@@ -112,12 +112,15 @@ end
 --- overlay (optional): the site's Spanish file for the case. Its texts are kept
 -- apart (title_display, room.label, suspect.clue_display, hints) so the clue
 -- reader keeps working on the English originals.
-function Puzzle.parse(data, id, overlay)
+function Puzzle.parse(data, id, overlay, opts)
     if type(data) ~= "table" then return nil, "invalid puzzle data" end
     local P = data.PROPERTIES or {}
     local flat = flatten(data)
     local esf = type(overlay) == "table" and flatten(overlay) or nil
     if esf and next(esf) == nil then esf = nil end
+    if opts and opts.ar_names and esf then
+        require("murdoku_i18n").renameCase(flat, { flat, esf })
+    end
     local W, H = int(P.grid_w or flat.grid_w), int(P.grid_h or flat.grid_h)
     if not W or not H or W < 3 or H < 3 or W > 24 or H > 24 then
         return nil, "unsupported grid size"

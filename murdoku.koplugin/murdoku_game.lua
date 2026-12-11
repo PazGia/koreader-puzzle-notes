@@ -75,6 +75,8 @@ function Game:init()
         room_names = Store.getOption("room_names", true),
         highlight = Store.getOption("highlight", true),
         textures = Store.getOption("textures", true),
+        auto_cross = Store.getOption("auto_cross", true),
+        ar_names = Store.getOption("ar_names", true),
     }
     local saved = Store.loadState(p.id)
     self.state = {
@@ -355,11 +357,6 @@ function Game:afterChange()
     self:updateClue()
     self:updateTitle()
     self:refresh()
-    local count = 0
-    for _ in pairs(self.state.placed) do count = count + 1 end
-    if count == #self.puzzle.suspects and not self.state.solved then
-        UIManager:nextTick(function() self:check(true) end)
-    end
 end
 
 function Game:onSuspectTap(i)
@@ -449,6 +446,7 @@ function Game:place(i, r, c)
         self:change("marks", k, nil)
         self:change("notes", k, nil)
         local function cross(rr, cc)
+            if not self.options.auto_cross then return end
             local mk = rr .. "," .. cc
             if (rr ~= r or cc ~= c) and Puzzle.standable(p, rr, cc) and not self:occupantAt(rr, cc)
                     and not self.state.marks[mk] then
@@ -533,7 +531,7 @@ end
 
 -- Checking --------------------------------------------------------------------
 
-function Game:check(auto)
+function Game:check()
     local p = self.puzzle
     if not p.has_solution then
         UIManager:show(InfoMessage:new{ text = T("This case has no solution data, so it can't be checked.") })
@@ -565,12 +563,6 @@ function Game:check(auto)
     end
     local conflicts = 0
     for _ in pairs(self.conflicts) do conflicts = conflicts + 1 end
-    if auto then
-        UIManager:show(InfoMessage:new{
-            text = T("Everyone is placed, but something isn't right yet.\nTap Check to see who is misplaced."),
-        })
-        return
-    end
     if res.placed == 0 then
         UIManager:show(InfoMessage:new{ text = T("Place some suspects first."), timeout = 2 })
         return
@@ -706,6 +698,10 @@ function Game:showMenu()
             { { text = (self.options.textures and "☑" or "☐") .. " " .. T("Room floor patterns"),
                 callback = function() toggle("textures") end },
               { text = T("Quick tips"), callback = function() close(); self:showQuickTips() end } },
+            { { text = (self.options.auto_cross and "☑" or "☐") .. " " .. T("Auto X on row and column"),
+                callback = function() toggle("auto_cross") end },
+              { text = (self.options.ar_names and "☑" or "☐") .. " " .. T("Argentine names (next case)"),
+                callback = function() toggle("ar_names") end } },
             { { text = T("Clear X marks & notes"), callback = function()
                     close()
                     self:action(function()
