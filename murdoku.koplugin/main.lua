@@ -224,7 +224,7 @@ function Murdoku:buildItems()
         if e.retired then table.insert(right, _("retired")) end
         local is_latest = e == latest
         table.insert(items, {
-            text = mark .. (SOURCE_MARK[e.source] or "") .. (is_latest and "★ " or "") .. e.title
+            text = mark .. (SOURCE_MARK[e.source] or "") .. (is_latest and "★ " or "") .. self:listTitle(e)
                 .. (is_latest and _("  (latest)") or ""),
             mandatory = table.concat(right, " · "),
             callback = function() self:openCase(e) end,
@@ -261,6 +261,14 @@ function Murdoku:buildItems()
         })
     end
     return items
+end
+
+function Murdoku:listTitle(e)
+    if _.es() and e.source ~= Store.SOURCE_SITE then
+        local ok, Auto = pcall(require, "murdoku_autoes")
+        if ok then return Auto.listTitle(e.title) end
+    end
+    return e.title
 end
 
 function Murdoku:openCaseList(skip_refresh)
@@ -690,7 +698,7 @@ function Murdoku:startGame(entry, data)
             end
         end
     end
-    local puzzle, err = Puzzle.parse(data, entry.id, overlay, { ar_names = true })
+    local puzzle, err = Puzzle.parse(data, entry.id, overlay, { ar_names = true, auto_es = _.es() and Store.sourceOf(entry.id) ~= Store.SOURCE_SITE })
     if not puzzle then
         UIManager:show(InfoMessage:new{ text = _("This case can't be played here: ") .. tostring(err) })
         return

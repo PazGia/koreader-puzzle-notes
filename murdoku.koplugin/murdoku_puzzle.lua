@@ -118,6 +118,13 @@ function Puzzle.parse(data, id, overlay, opts)
     local flat = flatten(data)
     local esf = type(overlay) == "table" and flatten(overlay) or nil
     if esf and next(esf) == nil then esf = nil end
+    if opts and opts.auto_es and not esf then
+        local okA, Auto = pcall(require, "murdoku_autoes")
+        if okA then
+            local okO, ov = pcall(Auto.overlay, flat)
+            if okO and type(ov) == "table" then esf = ov end
+        end
+    end
     if opts and opts.ar_names and esf then
         require("murdoku_i18n").renameCase(flat, { flat, esf })
     end

@@ -334,6 +334,17 @@ setmetatable(I, {
 })
 
 I.NAMES_AR = {
+    ["Archie"] = "Agustín",
+    ["Colin"] = "Camilo",
+    ["Fiona"] = "Fiorella",
+    ["Frank"] = "Francisco",
+    ["Gwen"] = "Guillermina",
+    ["Hazel"] = "Haydée",
+    ["Holly"] = "Hortensia",
+    ["Horace"] = "Horacio",
+    ["Henry"] = "Héctor",
+    ["Velma"] = "Vilma",
+    ["Vaughn"] = "Valerio",
     ["Allison"] = "Alicia",
     ["Amir"] = "Amadeo",
     ["Angelo"] = "Adrián",
@@ -444,7 +455,7 @@ I.NAMES_AR = {
 -- `tables` are the flattened case / Spanish overlay (modified in place).
 function I.renameCase(flat, tables)
     local own, used = {}, {}
-    local i = 1
+    local i = 0
     while flat["char_name_" .. i] ~= nil do
         local n = tostring(flat["char_name_" .. i]):gsub("^%s+", ""):gsub("%s+$", "")
         own[#own + 1] = n
