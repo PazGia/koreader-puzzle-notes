@@ -510,7 +510,7 @@ function Board:paintTo(bb, x, y)
                     bb:paintBorder(bx, by, box, box, 2, C.COLOR_BLACK)
                     drawCentered(bb, self.f_letter, s.letter, cx + cs / 2, cy + cs / 2, C.COLOR_BLACK, true)
                 end
-                if conflicts[who] or wrong[k] then
+                if (g.options.warn_conflicts and conflicts[who]) or wrong[k] then
                     -- warn: heavy frame + corner tag
                     bb:paintBorder(cx + 2, cy + 2, cs - 4, cs - 4, math.max(3, self.thick), C.COLOR_BLACK)
                     drawCentered(bb, self.f_note, "!", cx + cs * 0.88, cy + cs * 0.18, C.COLOR_BLACK, true)

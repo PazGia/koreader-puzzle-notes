@@ -152,10 +152,10 @@ local ES = {
     [" (man)"] = " (hombre)",
     ["\n\nSome suspects share a row or column."] = "\n\nHay sospechosos que comparten fila o columna.",
     ["Highlight clue squares"] = "Resaltar casillas de la pista",
-    ["Show area names"] = "Mostrar nombres de zonas",
+    ["Show area names"] = "Nombres zonas",
     ["Room floor patterns"] = "Pisos de cada sala",
     ["Auto X on row and column"] = "X automáticas en fila y columna",
-    ["Argentine names (next case)"] = "Nombres argentinos (próximo caso)",
+    ["Warn on shared row"] = "Avisar fila repetida",
 
     -- cards (murdoku_cards.lua) and squares (murdoku_puzzle.lua)
     ["The victim"] = "La víctima",

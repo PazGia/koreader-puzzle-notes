@@ -76,7 +76,7 @@ function Game:init()
         highlight = Store.getOption("highlight", true),
         textures = Store.getOption("textures", true),
         auto_cross = Store.getOption("auto_cross", true),
-        ar_names = Store.getOption("ar_names", true),
+        warn_conflicts = Store.getOption("warn_conflicts", false),
     }
     local saved = Store.loadState(p.id)
     self.state = {
@@ -585,7 +585,7 @@ function Game:check()
                 #res.wrong, res.placed, #res.wrong == 1 and "is" or "are")
         end
     end
-    if conflicts > 0 then
+    if conflicts > 0 and self.options.warn_conflicts then
         msg = msg .. T("\n\nSome suspects share a row or column.")
     end
     UIManager:show(InfoMessage:new{ text = msg })
@@ -700,8 +700,8 @@ function Game:showMenu()
               { text = T("Quick tips"), callback = function() close(); self:showQuickTips() end } },
             { { text = (self.options.auto_cross and "☑" or "☐") .. " " .. T("Auto X on row and column"),
                 callback = function() toggle("auto_cross") end },
-              { text = (self.options.ar_names and "☑" or "☐") .. " " .. T("Argentine names (next case)"),
-                callback = function() toggle("ar_names") end } },
+              { text = (self.options.warn_conflicts and "☑" or "☐") .. " " .. T("Warn on shared row"),
+                callback = function() toggle("warn_conflicts") end } },
             { { text = T("Clear X marks & notes"), callback = function()
                     close()
                     self:action(function()

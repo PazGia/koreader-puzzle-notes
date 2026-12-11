@@ -655,7 +655,7 @@ function Murdoku:startGame(entry, data)
             end
         end
     end
-    local puzzle, err = Puzzle.parse(data, entry.id, overlay, { ar_names = Store.getOption("ar_names", true) })
+    local puzzle, err = Puzzle.parse(data, entry.id, overlay, { ar_names = true })
     if not puzzle then
         UIManager:show(InfoMessage:new{ text = _("This case can't be played here: ") .. tostring(err) })
         return
