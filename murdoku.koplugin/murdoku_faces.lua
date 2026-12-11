@@ -64,10 +64,12 @@ end
 --- Short description of visible traits, e.g. "glasses · beard".
 function Faces.traits(s)
     local sp = Faces.spec(s)
+    local T = require("murdoku_i18n")
     local t = {}
     if sp.accessories then table.insert(t, sp.accessories:find("sun") and "sunglasses" or "glasses") end
     if sp.facialHair then table.insert(t, sp.facialHair:find("moustache") and "moustache" or "beard") end
     if sp.head:find("^hat") or sp.head == "turban" then table.insert(t, sp.head == "turban" and "turban" or "hat") end
+    for i, v in ipairs(t) do t[i] = T(v) end
     return t
 end
 

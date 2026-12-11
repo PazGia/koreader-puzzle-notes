@@ -41,6 +41,7 @@ local Widgets = require("murdoku_board")
 local Html = require("murdoku_html")
 local Cards = require("murdoku_cards")
 local Parse = require("murdoku_clueparse")
+local T = require("murdoku_i18n")
 local Screen = Device.screen
 
 
@@ -110,8 +111,8 @@ function Game:buildLayout()
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     local margin = Size.padding.default
 
-    local diff = self.entry and self.entry.difficulty and Store.DIFFICULTY_LABEL[self.entry.difficulty]
-    local subtitle = string.format("%s%d×%d · %d suspects", diff and (diff .. " · ") or "", p.w, p.h, #p.suspects)
+    local diff = self.entry and self.entry.difficulty and T(Store.DIFFICULTY_LABEL[self.entry.difficulty])
+    local subtitle = string.format(T("%s%d×%d · %d suspects"), diff and (diff .. " · ") or "", p.w, p.h, #p.suspects)
     self.title_bar = TitleBar:new{
         width = sw,
         fullscreen = true,
@@ -134,15 +135,15 @@ function Game:buildLayout()
             width = width,
             height = Screen:scaleBySize(46),
             items = {
-                { id = "mark", icon = "x", label = "X: each tap crosses a square out (or back in).",
+                { id = "mark", icon = "x", label = T("X: each tap crosses a square out (or back in)."),
                   active = toolActive("mark"), callback = function() self:setTool("mark") end },
-                { id = "erase", icon = "eraser", label = "Eraser: each tap clears a square.",
+                { id = "erase", icon = "eraser", label = T("Eraser: each tap clears a square."),
                   active = toolActive("erase"), callback = function() self:setTool("erase") end },
-                { id = "undo", icon = "undo-2", label = "Undo", callback = function() self:undo() end },
-                { id = "hint", icon = "lightbulb", label = "Hint",
+                { id = "undo", icon = "undo-2", label = T("Undo"), callback = function() self:undo() end },
+                { id = "hint", icon = "lightbulb", label = T("Hint"),
                   enabled = function() return #p.hints > 0 end, callback = function() self:showHint() end },
-                { id = "check", icon = "check", label = "Check", callback = function() self:check() end },
-                { id = "menu", icon = "menu", label = "Menu", callback = function() self:showMenu() end },
+                { id = "check", icon = "check", label = T("Check"), callback = function() self:check() end },
+                { id = "menu", icon = "menu", label = T("Menu"), callback = function() self:showMenu() end },
             },
         }
     end
@@ -273,18 +274,18 @@ function Game:statusText()
     local p = self.puzzle
     if self.state.solved then
         local m = p.murderer and p.suspects[p.murderer]
-        return "Case closed" .. (m and (": " .. m.name .. " is the murderer!") or "!")
-            .. " Tap here for all clues."
+        return T("Case closed") .. (m and string.format(T(": %s is the murderer!"), m.name) or "!")
+            .. T(" Tap here for all clues.")
     elseif self.tool == "mark" then
-        return "X mode: tap squares to cross them out. Tap the X button again to stop."
+        return T("X mode: tap squares to cross them out. Tap the X button again to stop.")
     elseif self.tool == "erase" then
-        return "Eraser: tap squares to clear them. Tap the eraser button again to stop."
-    elseif p.general_clues and #p.general_clues > 0 then
-        return "General: " .. table.concat(p.general_clues, " ")
+        return T("Eraser: tap squares to clear them. Tap the eraser button again to stop.")
+    elseif Puzzle.generalClues(p) and #Puzzle.generalClues(p) > 0 then
+        return T("General: ") .. table.concat(Puzzle.generalClues(p), " ")
     elseif self.selected then
-        return p.suspects[self.selected].name .. ": tap\u{00A0}=\u{00A0}note, hold\u{00A0}=\u{00A0}place."
+        return (string.format(T("%s: tap = note, hold = place."), p.suspects[self.selected].name):gsub(" = ", "\u{00A0}=\u{00A0}"))
     end
-    return "Pick a suspect: tap a square for a note, hold it to place."
+    return T("Pick a suspect: tap a square for a note, hold it to place.")
 end
 
 function Game:updateClue()
@@ -321,12 +322,12 @@ end
 
 function Game:undo()
     if self.state.solved then
-        UIManager:show(InfoMessage:new{ text = "This case is closed. Use Restart case to play it again.", timeout = 2 })
+        UIManager:show(InfoMessage:new{ text = T("This case is closed. Use Restart case to play it again."), timeout = 2 })
         return
     end
     local h = table.remove(self.state.history)
     if not h then
-        UIManager:show(InfoMessage:new{ text = "Nothing to undo.", timeout = 1 })
+        UIManager:show(InfoMessage:new{ text = T("Nothing to undo."), timeout = 1 })
         return
     end
     for i = #h, 1, -1 do
@@ -474,7 +475,7 @@ function Game:onCellTap(r, c)
         return
     end
     if not Puzzle.standable(p, r, c) then
-        UIManager:show(InfoMessage:new{ text = "You can't stand here.", timeout = 1 })
+        UIManager:show(InfoMessage:new{ text = T("You can't stand here."), timeout = 1 })
         return
     end
     if self.selected then
@@ -535,7 +536,7 @@ end
 function Game:check(auto)
     local p = self.puzzle
     if not p.has_solution then
-        UIManager:show(InfoMessage:new{ text = "This case has no solution data, so it can't be checked." })
+        UIManager:show(InfoMessage:new{ text = T("This case has no solution data, so it can't be checked.") })
         return
     end
     local res = Puzzle.check(p, self.state.placed)
@@ -557,7 +558,7 @@ function Game:check(auto)
         local m = p.murderer and p.suspects[p.murderer]
         local v = p.suspects[p.victim]
         UIManager:show(InfoMessage:new{
-            text = string.format("Case closed!\n\n%s was alone with %s.\n%s is the murderer!\n\nTime: %s",
+            text = string.format(T("Case closed!\n\n%s was alone with %s.\n%s is the murderer!\n\nTime: %s"),
                 m and m.name or "?", v.name, m and m.name or "?", fmtTime(self.state.elapsed)),
         })
         return
@@ -566,12 +567,12 @@ function Game:check(auto)
     for _ in pairs(self.conflicts) do conflicts = conflicts + 1 end
     if auto then
         UIManager:show(InfoMessage:new{
-            text = "Everyone is placed, but something isn't right yet.\nTap Check to see who is misplaced.",
+            text = T("Everyone is placed, but something isn't right yet.\nTap Check to see who is misplaced."),
         })
         return
     end
     if res.placed == 0 then
-        UIManager:show(InfoMessage:new{ text = "Place some suspects first.", timeout = 2 })
+        UIManager:show(InfoMessage:new{ text = T("Place some suspects first."), timeout = 2 })
         return
     end
     self.wrong_cells = {}
@@ -582,13 +583,18 @@ function Game:check(auto)
     self:refresh()
     local msg
     if #res.wrong == 0 then
-        msg = string.format("So far so good: all %d placed suspects are in the right spot.", res.placed)
+        msg = string.format(T("So far so good: all %d placed suspects are in the right spot."), res.placed)
     else
-        msg = string.format("%d of %d placed suspects %s in the wrong spot (marked with !).",
-            #res.wrong, res.placed, #res.wrong == 1 and "is" or "are")
+        if T.es() then
+            msg = string.format("%d de %d sospechosos colocados %s mal (marcados con !).",
+                #res.wrong, res.placed, #res.wrong == 1 and "está" or "están")
+        else
+            msg = string.format("%d of %d placed suspects %s in the wrong spot (marked with !).",
+                #res.wrong, res.placed, #res.wrong == 1 and "is" or "are")
+        end
     end
     if conflicts > 0 then
-        msg = msg .. "\n\nSome suspects share a row or column."
+        msg = msg .. T("\n\nSome suspects share a row or column.")
     end
     UIManager:show(InfoMessage:new{ text = msg })
 end
@@ -598,25 +604,26 @@ end
 function Game:showAllClues()
     local p = self.puzzle
     local lines = {}
-    if p.general_clues and #p.general_clues > 0 then
+    local general = Puzzle.generalClues(p)
+    if general and #general > 0 then
         local g = {}
-        for _, t in ipairs(p.general_clues) do table.insert(g, "• " .. t) end
-        table.insert(lines, "General clues (apply to everyone)\n" .. table.concat(g, "\n"))
+        for _, t in ipairs(general) do table.insert(g, "• " .. t) end
+        table.insert(lines, T("General clues (apply to everyone)\n") .. table.concat(g, "\n"))
     end
     for i, s in ipairs(p.suspects) do
         local pos = self.state.placed[i]
         local label = s.name:sub(1, 1):upper() == s.letter and s.name or (s.letter .. " · " .. s.name)
         table.insert(lines, string.format("%s%s%s\n%s", label,
-            s.is_victim and " (victim)" or (s.female and " (woman)" or " (man)"),
+            T(s.is_victim and " (victim)" or (s.female and " (woman)" or " (man)")),
             pos and string.format("  [R%d C%d]", pos[1], pos[2]) or "",
-            s.clue))
+            Puzzle.clueText(s)))
     end
     local areas = {}
-    for _, room in pairs(p.rooms) do table.insert(areas, room.name) end
+    for _, room in pairs(p.rooms) do table.insert(areas, Puzzle.roomLabel(room)) end
     table.sort(areas)
-    table.insert(lines, "Areas: " .. table.concat(areas, ", "))
+    table.insert(lines, T("Areas: ") .. table.concat(areas, ", "))
     UIManager:show(TextViewer:new{
-        title = p.title .. " – Clues",
+        title = p.title .. T(" – Clues"),
         text = table.concat(lines, "\n\n"),
     })
 end
@@ -624,15 +631,15 @@ end
 function Game:showHint()
     local p = self.puzzle
     if #p.hints == 0 then
-        UIManager:show(InfoMessage:new{ text = "This case has no hints." })
+        UIManager:show(InfoMessage:new{ text = T("This case has no hints.") })
         return
     end
     local function show()
         local n = math.min(self.state.hints_shown, #p.hints)
         local parts = {}
-        for i = 1, n do table.insert(parts, string.format("Hint %d/%d\n%s", i, #p.hints, p.hints[i])) end
+        for i = 1, n do table.insert(parts, string.format(T("Hint %d/%d\n%s"), i, #p.hints, p.hints[i])) end
         UIManager:show(TextViewer:new{
-            title = "Hints",
+            title = T("Hints"),
             text = table.concat(parts, "\n\n"),
         })
     end
@@ -641,8 +648,8 @@ function Game:showHint()
         return
     end
     UIManager:show(ConfirmBox:new{
-        text = string.format("Reveal hint %d of %d?", self.state.hints_shown + 1, #p.hints),
-        ok_text = "Reveal",
+        text = string.format(T("Reveal hint %d of %d?"), self.state.hints_shown + 1, #p.hints),
+        ok_text = T("Reveal"),
         ok_callback = function()
             self.state.hints_shown = self.state.hints_shown + 1
             self:save()
@@ -653,13 +660,19 @@ end
 
 function Game:showQuickTips()
     UIManager:show(InfoMessage:new{
-        text = "Quick tips\n\n"
+        text = T.es() and ("Consejos rápidos\n\n"
+            .. "• Tocá un sospechoso y después tocá casillas para anotar dónde podría estar.\n"
+            .. "• Mantené presionada una casilla para colocar ahí al sospechoso elegido.\n"
+            .. "• Sin nadie elegido, un toque tacha la casilla.\n"
+            .. "• Las casillas oscuras son obstáculos: ahí no puede estar nadie.\n"
+            .. "• Mantené presionada una casilla o un sospechoso para ver los detalles.\n\n"
+            .. "Reglas completas: Menú › Cómo jugar.") or ("Quick tips\n\n"
             .. "• Tap a suspect, then tap squares to note where they might be.\n"
             .. "• Hold a square to place the selected suspect there.\n"
             .. "• With nobody selected, a tap crosses a square out.\n"
             .. "• Dark squares are obstacles: nobody can stand there.\n"
             .. "• Hold a square or a suspect for details.\n\n"
-            .. "Full rules: Menu › How to play.",
+            .. "Full rules: Menu › How to play."),
     })
 end
 
@@ -676,35 +689,35 @@ function Game:showMenu()
     dialog = ButtonDialog:new{
         title = p.title,
         buttons = {
-            { { text = "All clues", callback = function() close(); self:showAllClues() end },
-              { text = string.format("Hint (%d/%d)", math.min(self.state.hints_shown, #p.hints), #p.hints),
+            { { text = T("All clues"), callback = function() close(); self:showAllClues() end },
+              { text = string.format(T("Hint (%d/%d)"), math.min(self.state.hints_shown, #p.hints), #p.hints),
                 enabled = #p.hints > 0,
                 callback = function() close(); self:showHint() end } },
-            { { text = "How to play", callback = function()
+            { { text = T("How to play"), callback = function()
                     close()
-                    Html.show("How to play", Html.HOW_TO_PLAY)
+                    Html.show(T("How to play"), T.es() and T.HOW_TO_PLAY_ES or Html.HOW_TO_PLAY)
                 end },
-              { text = string.format("Time: %s", fmtTime((self.state.elapsed or 0) + self:runningSpan())),
+              { text = string.format(T("Time: %s"), fmtTime((self.state.elapsed or 0) + self:runningSpan())),
                 enabled = false } },
-            { { text = (self.options.highlight and "☑" or "☐") .. " Highlight clue squares",
+            { { text = (self.options.highlight and "☑" or "☐") .. " " .. T("Highlight clue squares"),
                 callback = function() toggle("highlight"); self:updateHighlight(); self:refresh() end },
-              { text = (self.options.room_names and "☑" or "☐") .. " Show area names",
+              { text = (self.options.room_names and "☑" or "☐") .. " " .. T("Show area names"),
                 callback = function() toggle("room_names") end } },
-            { { text = (self.options.textures and "☑" or "☐") .. " Room floor patterns",
+            { { text = (self.options.textures and "☑" or "☐") .. " " .. T("Room floor patterns"),
                 callback = function() toggle("textures") end },
-              { text = "Quick tips", callback = function() close(); self:showQuickTips() end } },
-            { { text = "Clear X marks & notes", callback = function()
+              { text = T("Quick tips"), callback = function() close(); self:showQuickTips() end } },
+            { { text = T("Clear X marks & notes"), callback = function()
                     close()
                     self:action(function()
                         for k in pairs(deepcopy(self.state.marks)) do self:change("marks", k, nil) end
                         for k in pairs(deepcopy(self.state.notes)) do self:change("notes", k, nil) end
                     end)
                 end },
-              { text = "Restart case", callback = function()
+              { text = T("Restart case"), callback = function()
                     close()
                     UIManager:show(ConfirmBox:new{
-                        text = "Clear the whole board and start this case again?",
-                        ok_text = "Restart",
+                        text = T("Clear the whole board and start this case again?"),
+                        ok_text = T("Restart"),
                         ok_callback = function()
                             self.state = { placed = {}, marks = {}, notes = {}, history = {},
                                 solved = false, elapsed = 0, hints_shown = 0 }
@@ -715,11 +728,11 @@ function Game:showMenu()
                         end,
                     })
                 end } },
-            { { text = "Reveal solution", enabled = p.has_solution, callback = function()
+            { { text = T("Reveal solution"), enabled = p.has_solution, callback = function()
                     close()
                     UIManager:show(ConfirmBox:new{
-                        text = "Show the full solution? This fills in the board.",
-                        ok_text = "Reveal",
+                        text = T("Show the full solution? This fills in the board."),
+                        ok_text = T("Reveal"),
                         ok_callback = function()
                             self.state.revealed = true
                             self:action(function()
@@ -728,8 +741,8 @@ function Game:showMenu()
                         end,
                     })
                 end },
-              { text = "Rotate screen", callback = function() close(); self:rotate() end } },
-            { { text = "Back to cases", callback = function() close(); self:onClose() end } },
+              { text = T("Rotate screen"), callback = function() close(); self:rotate() end } },
+            { { text = T("Back to cases"), callback = function() close(); self:onClose() end } },
         },
     }
     UIManager:show(dialog)

@@ -9,6 +9,7 @@ Positive clauses are intersected; "not" clauses subtract.
 
 local Puzzle = require("murdoku_puzzle")
 local OBJECTS = require("murdoku_objects")
+local I18n = require("murdoku_i18n")
 
 local Parse = {}
 
@@ -19,12 +20,34 @@ local KEYWORDS = { "north", "south", "east", "west", "northeast", "northwest", "
     "beside", "next to", "not", "only", "alone", "corner", "row", "column", "exactly", "no", "nobody",
     "with", "man", "woman", "men", "women", "victim", "murderer", "same", "different", "everyone" }
 
+-- string.lower() can mangle accented letters (UTF-8 bytes) in some locales, so
+-- only the ASCII capitals are lowered.
+local function lowerAscii(s) return I18n.lower(s) end
+
 local function esc(s)
     return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
 end
 
 -- Lower-case phrases to make bold, longest first (cached per puzzle).
+local function phrasesES(p)
+    if p._kw_es then return p._kw_es end
+    local set = {}
+    for _, w in ipairs(I18n.CLUE_WORDS_ES) do set[w] = true end
+    for _, w in ipairs(I18n.objectWordsES()) do set[w] = true end
+    for _, room in pairs(p.rooms) do
+        local label = Puzzle.roomLabel(room)
+        if label ~= "" then set[lowerAscii(label)] = true end
+    end
+    for _, s in ipairs(p.suspects) do set[lowerAscii(s.name)] = true end
+    local list = {}
+    for k in pairs(set) do table.insert(list, k) end
+    table.sort(list, function(a, b) return #a > #b end)
+    p._kw_es = list
+    return list
+end
+
 local function phrases(p)
+    if p.spanish then return phrasesES(p) end
     if p._kw then return p._kw end
     local set = {}
     for _, w in ipairs(KEYWORDS) do set[w] = true end
@@ -48,13 +71,14 @@ local function phrases(p)
 end
 
 local function isWordChar(ch)
-    return ch ~= "" and ch:match("[%w']") ~= nil
+    -- bytes of accented letters (UTF-8) count as letters too
+    return ch ~= "" and (ch:match("[%w']") ~= nil or ch:byte() >= 0x80)
 end
 
 --- Clue text as an HTML fragment with keywords in <b>.
 function Parse.html(p, text)
     local list = phrases(p)
-    local lower = text:lower()
+    local lower = lowerAscii(text)
     local out = {}
     local i, n = 1, #text
     local plain_start = 1

@@ -28,6 +28,7 @@ local lfs = require("libs/libkoreader-lfs")
 local Faces = require("murdoku_faces")
 local Puzzle = require("murdoku_puzzle")
 local Parse = require("murdoku_clueparse")
+local T = require("murdoku_i18n")
 local Screen = Device.screen
 
 local C = Blitbuffer
@@ -104,9 +105,9 @@ function SuspectPanel:init()
     -- one line for the status strip, two if the general clues need it
     local line = self.f_strip.ftsize:getHeightAndAscender()
     local lines = self.cols == 2 and 1 or 2
-    local gen = self.puzzle.general_clues
+    local gen = Puzzle.generalClues(self.puzzle)
     if gen and #gen > 0 then
-        local tb = TextBoxWidget:new{ text = "General: " .. table.concat(gen, " "), face = self.f_strip,
+        local tb = TextBoxWidget:new{ text = T("General: ") .. table.concat(gen, " "), face = self.f_strip,
             width = self.width - Screen:scaleBySize(90) - 2 * Size.padding.small }
         lines = math.max(lines, math.min(3, #tb.vertical_string_list))
         tb:free()
@@ -164,7 +165,7 @@ function SuspectPanel:build()
         }
         left = CenterContainer:new{ dimen = Geom:new{ w = col_w, h = inner_h }, left }
         local text_w = w - 2 * bw - 2 * pad - col_w - Size.padding.default
-        local clue = s.clue
+        local clue = Puzzle.clueText(s)
         if pos then clue = clue .. string.format(" [R%d\u{00A0}C%d]", pos[1], pos[2]) end
         local body = self:clueWidget(i, clue, text_w, inner_h)
         local card = FrameContainer:new{
@@ -378,16 +379,16 @@ function M.showSuspectPopup(p, i, placed)
     local inner_w = sw - 2 * pad
     local face_sz = math.floor(math.min(sw, sh) * 0.17)
     local text_w = inner_w - face_sz - pad
-    local who = s.is_victim and "The victim" or (s.female and "Woman" or "Man")
+    local who = T(s.is_victim and "The victim" or (s.female and "Woman" or "Man"))
     local traits = Faces.traits(s)
     table.insert(traits, 1, who)
     local pos = placed[i]
     local lines = VerticalGroup:new{ align = "left",
         nameBadge(s, Font:getFace("cfont", 24), pos ~= nil, text_w),
-        TextWidget:new{ text = table.concat(traits, " · ") .. (pos and string.format("  ·  placed at R%d C%d", pos[1], pos[2]) or ""),
+        TextWidget:new{ text = table.concat(traits, " · ") .. (pos and string.format(T("  ·  placed at R%d C%d"), pos[1], pos[2]) or ""),
             face = Font:getFace("cfont", 16), fgcolor = C.COLOR_DARK_GRAY, max_width = text_w },
         VerticalSpan:new{ width = Size.padding.large },
-        popupClue(p, s.clue, text_w),
+        popupClue(p, Puzzle.clueText(s), text_w),
     }
     local content = VerticalGroup:new{ align = "left",
         LineWidget:new{ dimen = Geom:new{ w = sw, h = Size.line.thick }, background = C.COLOR_DARK_GRAY },
@@ -413,12 +414,12 @@ function M.showCellCard(p, r, c, rect, occupant)
     if not cell then return end
     local o = Puzzle.objectInfo(cell.obj)
     local name
-    if cell.void then name = "Not part of the scene"
-    elseif o and cell.obj ~= 0 then name = o.name end
-    if cell.carpet and not cell.void then name = name and (name .. " on a carpet") or "Carpet" end
-    name = name or "Empty floor"
-    local can = cell.void and "" or (Puzzle.standable(p, r, c) and "You can stand here." or "You can't stand here.")
-    local area = cell.void and "" or (p.rooms[cell.area].name .. " · ")
+    if cell.void then name = T("Not part of the scene")
+    elseif o and cell.obj ~= 0 then name = T.object(o.name) end
+    if cell.carpet and not cell.void then name = name and (name .. T(" on a carpet")) or T("Carpet") end
+    name = name or T("Empty floor")
+    local can = cell.void and "" or T(Puzzle.standable(p, r, c) and "You can stand here." or "You can't stand here.")
+    local area = cell.void and "" or (Puzzle.roomLabel(p.rooms[cell.area]) .. " · ")
     local isz = Screen:scaleBySize(48)
     local icon
     local fn = PLUGIN_DIR .. "/icons/" .. tostring(cell.obj) .. ".svg"
@@ -434,7 +435,7 @@ function M.showCellCard(p, r, c, rect, occupant)
         table.insert(texts, TextWidget:new{ text = can, face = Font:getFace("cfont", 17), bold = true })
     end
     if occupant then
-        table.insert(texts, TextWidget:new{ text = "Placed here: " .. occupant.name, face = Font:getFace("cfont", 17) })
+        table.insert(texts, TextWidget:new{ text = T("Placed here: ") .. occupant.name, face = Font:getFace("cfont", 17) })
     end
     local row = HorizontalGroup:new{ align = "center" }
     if icon then

@@ -16,6 +16,12 @@ local OBJECTS = require("murdoku_objects")
 
 local Puzzle = {}
 
+--- What to show for a suspect's clue, an area's name and the general clues
+-- (Spanish from the site's file when there is one, else the English).
+function Puzzle.clueText(s) return s.clue_display or s.clue end
+function Puzzle.roomLabel(room) return room and (room.label or room.name) or "" end
+function Puzzle.generalClues(p) return p.general_display or p.general_clues end
+
 local function num(v)
     if v == nil then return nil end
     if type(v) == "number" then return v end
@@ -103,10 +109,15 @@ end
 --- Parse decoded JSON into a puzzle.
 -- @treturn table|nil puzzle
 -- @treturn string|nil error message
-function Puzzle.parse(data, id)
+--- overlay (optional): the site's Spanish file for the case. Its texts are kept
+-- apart (title_display, room.label, suspect.clue_display, hints) so the clue
+-- reader keeps working on the English originals.
+function Puzzle.parse(data, id, overlay)
     if type(data) ~= "table" then return nil, "invalid puzzle data" end
     local P = data.PROPERTIES or {}
     local flat = flatten(data)
+    local esf = type(overlay) == "table" and flatten(overlay) or nil
+    if esf and next(esf) == nil then esf = nil end
     local W, H = int(P.grid_w or flat.grid_w), int(P.grid_h or flat.grid_h)
     if not W or not H or W < 3 or H < 3 or W > 24 or H > 24 then
         return nil, "unsupported grid size"
@@ -126,6 +137,8 @@ function Puzzle.parse(data, id)
         h = H,
         version = v2 and 2 or 1,
         title = trim(flat.title_en_) ~= "" and trim(flat.title_en_) or (id or "Untitled"),
+        spanish = esf ~= nil,
+        title_display = esf and trim(esf.title_es_) ~= "" and trim(esf.title_es_) or nil,
         creator = trim(flat.creator_ or flat.creator),
         difficulty = int(P.difficulty),
         cells = {},     -- cells[r][c] = { area=, room=, obj=, carpet=bool }, 1-based
@@ -183,12 +196,16 @@ function Puzzle.parse(data, id)
         local color = trim(flat["room_color_" .. code])
         if color:match("^#%x%x%x%x%x%x$") then room.color = color end
         room.texture = int(flat["room_texture_" .. code])
+        if esf then
+            local label = trim(esf["room_name_" .. code])
+            if label ~= "" then room.label = label end
+        end
     end
     local rx, ry, cs = num(P.grid_rx), num(P.grid_ry), num(P.cellsize)
     if not v2 and rx and ry and cs and cs > 0 then
         -- v1: the site draws each room_name_k as free text at (xpos, ypos); the
         -- label's position, not k, says which area it names.
-        local bypos, used = {}, {}
+        local bypos, used, bypos_es = {}, {}, {}
         for k = 0, 199 do
             local name = trim(flat["room_name_" .. k])
             local x, y = num(flat["room_name_xpos_" .. k]), num(flat["room_name_ypos_" .. k])
@@ -199,6 +216,8 @@ function Puzzle.parse(data, id)
                     if not bypos[a] then
                         bypos[a] = name
                         used[name] = true
+                        local label = esf and trim(esf["room_name_" .. k]) or ""
+                        bypos_es[a] = label ~= "" and label or false
                     end
                 end
             end
@@ -206,8 +225,10 @@ function Puzzle.parse(data, id)
         for code, room in pairs(p.rooms) do
             if bypos[code] then
                 room.name = bypos[code]
+                room.label = bypos_es[code] or nil
             elseif used[room.name] then
                 room.name = "Area " .. code
+                room.label = nil
             end
         end
     end
@@ -274,7 +295,15 @@ function Puzzle.parse(data, id)
                 hat = int(flat["char_hat_" .. i]) or 0,
             }
         end
+        local clue_display
+        if esf then
+            local q = trim(esf["char_quote_es_" .. i])
+            local sq = trim(esf["char_subquote_es_" .. i])
+            local t = trim((q .. " " .. sq):gsub("%s+", " ")):gsub("<[^>]+>", "")
+            if t ~= "" then clue_display = t end
+        end
         table.insert(p.suspects, {
+            clue_display = clue_display,
             char = char,
             index = i + 1,
             letter = string.char(64 + i + 1), -- A, B, C...
@@ -303,9 +332,25 @@ function Puzzle.parse(data, id)
             if h ~= "" then table.insert(hints, h) end
         end
     end
+    -- Spanish hints, when the site has them
+    if esf then
+        local es_hints = {}
+        for n = 1, 30 do
+            local h = trim(esf["player_hint_" .. n .. "_es"])
+            if h ~= "" then table.insert(es_hints, h) end
+        end
+        if #es_hints == 0 then
+            for n = 0, 30 do
+                local h = trim(esf["solution_text_ES_" .. n])
+                if h ~= "" then table.insert(es_hints, h) end
+            end
+        end
+        if #es_hints > 0 then hints = es_hints end
+    end
     -- a few site clues lack the final full stop
     for _, sp in ipairs(p.suspects) do
         if sp.clue and sp.clue ~= "" and not sp.clue:match("[%.!?\"')]%s*$") then sp.clue = sp.clue .. "." end
+        if sp.clue_display and not sp.clue_display:match("[%.!?\"')]%s*$") then sp.clue_display = sp.clue_display .. "." end
     end
     p.hints = hints
 
@@ -343,6 +388,19 @@ function Puzzle.parse(data, id)
         end
     end
     p.general_clues = general
+    if esf then
+        local general_es, seen_es = {}, {}
+        for n = 0, 20 do
+            for _, field in ipairs({ "clue_custom_text" .. n, "general_clue_" .. n }) do
+                local t = trim(tostring(esf[field] or ""):gsub("<[^>]+>", ""):gsub("%s+", " "))
+                if t ~= "" and not seen_es[t] then
+                    seen_es[t] = true
+                    table.insert(general_es, t)
+                end
+            end
+        end
+        if #general_es > 0 then p.general_display = general_es end
+    end
 
     p.has_solution = true
     for _, s in ipairs(p.suspects) do

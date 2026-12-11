@@ -13,12 +13,15 @@ local logger = require("logger")
 local util = require("util")
 
 local BASE_URL = "https://murdoku.com/play_puzzles/"
+local I18n = require("murdoku_i18n")
 
 local Store = {}
 
 local root = DataStorage:getDataDir() .. "/murdoku"
 local puzzle_dir = root .. "/puzzles"
 local random_dir = root .. "/random"
+-- Spanish texts of murdoku.com cases (the site's es/<id>-es.json files)
+local es_dir = puzzle_dir .. "/es"
 -- Our own cases ship with the plugin, in its cases/ folder.
 local plugin_dir = (debug.getinfo(1, "S").source:match("^@(.*/)[^/]*$") or "./")
 local cases_dir = plugin_dir .. "cases"
@@ -140,7 +143,8 @@ local function normaliseCatalog(raw, show_retired)
             table.insert(out, {
                 id = e.id,
                 source = Store.SOURCE_SITE,
-                title = e.title_en_ or e.id,
+                title = (I18n.es() and type(e.title_es_) == "string" and e.title_es_ ~= "" and e.title_es_)
+                    or e.title_en_ or e.id,
                 difficulty = diff,
                 difficulty_rank = DIFFICULTY_ORDER[diff] or 9,
                 size = e.gridSize,
@@ -281,7 +285,44 @@ function Store.fetchPuzzle(id)
     local data = decodeJSON(body)
     if not data then return nil, "could not read puzzle" end
     writeFile(Store.puzzlePath(id), body)
+    if I18n.es() then Store.fetchOverlay(id) end
     return data
+end
+
+--- Spanish texts for a murdoku.com case -----------------------------------
+-- Saved next to the case. A ".none" marker means the site has no Spanish file,
+-- so we don't ask again every time the case is opened.
+
+local function overlayPath(id) return es_dir .. "/" .. safeId(id) .. ".json" end
+local function nonePath(id) return es_dir .. "/" .. safeId(id) .. ".none" end
+
+--- true once we know whether the case has Spanish texts (have them, or know there are none).
+function Store.overlayKnown(id)
+    return lfs.attributes(overlayPath(id), "mode") == "file" or lfs.attributes(nonePath(id), "mode") == "file"
+end
+
+--- Decoded Spanish overlay, or nil.
+function Store.loadOverlay(id)
+    if Store.sourceOf(id) ~= Store.SOURCE_SITE then return nil end
+    local text = readFile(overlayPath(id))
+    if not text then return nil end
+    local data = decodeJSON(text)
+    return type(data) == "table" and data or nil
+end
+
+--- Download the Spanish overlay (blocking). Returns decoded data or nil.
+function Store.fetchOverlay(id)
+    if Store.sourceOf(id) ~= Store.SOURCE_SITE then return nil end
+    util.makePath(es_dir)
+    local body, err = httpGet(BASE_URL .. "es/" .. id .. "-es.json")
+    local data = body and decodeJSON(body)
+    if type(data) == "table" then
+        writeFile(overlayPath(id), body)
+        return data
+    end
+    -- only remember "no Spanish file" when the site answered (not on a network error)
+    if body or (err and err:match("404")) then writeFile(nonePath(id), "") end
+    return nil
 end
 
 --- List ids of downloaded murdoku.com puzzles (for offline use when there's no catalogue).

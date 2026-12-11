@@ -361,7 +361,7 @@ function Board:computeRoomLabels()
     end
     self.under_label = {}
     for area, b in pairs(best) do
-        self.room_label[b.r .. "," .. b.c] = { name = p.rooms[area].name, span = b.span }
+        self.room_label[b.r .. "," .. b.c] = { name = Puzzle.roomLabel(p.rooms[area]), span = b.span }
         for c = b.c, b.c + b.span - 1 do self.under_label[b.r .. "," .. c] = true end
     end
 end

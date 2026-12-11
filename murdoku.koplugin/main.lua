@@ -21,7 +21,7 @@ local NetworkMgr = require("ui/network/manager")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local logger = require("logger")
-local _ = require("gettext")
+local _ = require("murdoku_i18n")
 
 local TextViewer = require("ui/widget/textviewer")
 local Store = require("murdoku_store")
@@ -98,24 +98,24 @@ end
 
 local DIFFICULTIES = { "very-easy", "easy", "medium", "hard", "expert" }
 local SORTS = {
-    { id = "newest", label = _("Newest") },
-    { id = "oldest", label = _("Oldest") },
-    { id = "difficulty", label = _("Difficulty") },
-    { id = "name", label = _("Name") },
-    { id = "size", label = _("Size") },
+    { id = "newest", label = "Newest" },
+    { id = "oldest", label = "Oldest" },
+    { id = "difficulty", label = "Difficulty" },
+    { id = "name", label = "Name" },
+    { id = "size", label = "Size" },
 }
 local SOURCE_FILTERS = {
-    { id = "all", label = _("All") },
-    { id = "site", label = _("murdoku.com") },
-    { id = "original", label = _("Originals") },
-    { id = "random", label = _("Random") },
+    { id = "all", label = "All" },
+    { id = "site", label = "murdoku.com" },
+    { id = "original", label = "Originals" },
+    { id = "random", label = "Random" },
 }
 local SOURCE_MARK = { original = "◆ ", random = "⚄ " }
-local SOURCE_TAG = { original = _("Original"), random = _("Random") }
+local SOURCE_TAG = { original = "Original", random = "Random" }
 local STATUS_FILTERS = {
-    { id = "all", label = _("All") },
-    { id = "unsolved", label = _("Unsolved") },
-    { id = "solved", label = _("Solved") },
+    { id = "all", label = "All" },
+    { id = "unsolved", label = "Unsolved" },
+    { id = "solved", label = "Solved" },
 }
 
 local function gridCells(e)
@@ -181,14 +181,14 @@ function Murdoku:subtitle()
     local f = self:filterState()
     local parts = { string.format(_("%d cases · %d solved"), #list, solved) }
     if f.source ~= "all" then
-        for __, sf in ipairs(SOURCE_FILTERS) do if sf.id == f.source then table.insert(parts, sf.label) end end
+        for __, sf in ipairs(SOURCE_FILTERS) do if sf.id == f.source then table.insert(parts, _(sf.label)) end end
     end
-    if f.difficulty ~= "all" then table.insert(parts, Store.DIFFICULTY_LABEL[f.difficulty]) end
+    if f.difficulty ~= "all" then table.insert(parts, _(Store.DIFFICULTY_LABEL[f.difficulty])) end
     if f.status ~= "all" then
-        for __, sf in ipairs(STATUS_FILTERS) do if sf.id == f.status then table.insert(parts, sf.label) end end
+        for __, sf in ipairs(STATUS_FILTERS) do if sf.id == f.status then table.insert(parts, _(sf.label)) end end
     end
     for __, so in ipairs(SORTS) do
-        if so.id == f.sort then table.insert(parts, _("by ") .. so.label:lower()) end
+        if so.id == f.sort then table.insert(parts, _("by ") .. _(so.label):lower()) end
     end
     return table.concat(parts, " · ")
 end
@@ -215,15 +215,15 @@ function Murdoku:buildItems()
         if keep then
         local mark = status == "solved" and "✓ " or (status == "revealed" and "◌ " or (status == "started" and "… " or ""))
         local right = {}
-        if SOURCE_TAG[e.source] then table.insert(right, SOURCE_TAG[e.source]) end
-        if e.difficulty then table.insert(right, Store.DIFFICULTY_LABEL[e.difficulty]) end
+        if SOURCE_TAG[e.source] then table.insert(right, _(SOURCE_TAG[e.source])) end
+        if e.difficulty then table.insert(right, _(Store.DIFFICULTY_LABEL[e.difficulty])) end
         if e.size then table.insert(right, (e.size:gsub("x", "×"))) end
         if e.source == Store.SOURCE_SITE and not Store.isDownloaded(e.id) then table.insert(right, "⇩") end
-        if e.retired then table.insert(right, "retired") end
+        if e.retired then table.insert(right, _("retired")) end
         local is_latest = e == latest
         table.insert(items, {
             text = mark .. (SOURCE_MARK[e.source] or "") .. (is_latest and "★ " or "") .. e.title
-                .. (is_latest and "  (latest)" or ""),
+                .. (is_latest and _("  (latest)") or ""),
             mandatory = table.concat(right, " · "),
             callback = function() self:openCase(e) end,
             hold_callback = e.source == Store.SOURCE_RANDOM and function() self:confirmDeleteRandom(e) end or nil,
@@ -237,7 +237,7 @@ function Murdoku:buildItems()
             local status = statusFor(id)
             table.insert(items, {
                 text = (status == "solved" and "✓ " or "") .. id:gsub("^puzzle%-", ""):gsub("%-", " "),
-                mandatory = "offline",
+                mandatory = _("offline"),
                 callback = function() self:openCase({ id = id, title = id }) end,
             })
         end
@@ -357,21 +357,35 @@ function Murdoku:showListMenu()
     table.insert(diff_rows[1], choice(_("All"), f.difficulty == "all", "filter_difficulty", "all"))
     for i, d in ipairs(DIFFICULTIES) do
         local row = i <= 2 and 1 or 2
-        table.insert(diff_rows[row], choice(Store.DIFFICULTY_LABEL[d], f.difficulty == d, "filter_difficulty", d))
+        table.insert(diff_rows[row], choice(_(Store.DIFFICULTY_LABEL[d]), f.difficulty == d, "filter_difficulty", d))
     end
     local source_row = {}
     for __, sf in ipairs(SOURCE_FILTERS) do
-        table.insert(source_row, choice(sf.label, f.source == sf.id, "filter_source", sf.id))
+        table.insert(source_row, choice(_(sf.label), f.source == sf.id, "filter_source", sf.id))
     end
     local status_row = {}
     for __, sf in ipairs(STATUS_FILTERS) do
-        table.insert(status_row, choice(sf.label, f.status == sf.id, "filter_status", sf.id))
+        table.insert(status_row, choice(_(sf.label), f.status == sf.id, "filter_status", sf.id))
     end
     local sort_rows = { {}, {} }
     for i, so in ipairs(SORTS) do
-        table.insert(sort_rows[i <= 3 and 1 or 2], choice(so.label, f.sort == so.id, "sort", so.id))
+        table.insert(sort_rows[i <= 3 and 1 or 2], choice(_(so.label), f.sort == so.id, "sort", so.id))
+    end
+    local function language(label, lang)
+        return {
+            text = (_.lang() == lang and "● " or "") .. label,
+            callback = function()
+                UIManager:close(dialog)
+                _.setLang(lang)
+                self.catalog = Store.cachedCatalog(show_retired) or self.catalog
+                self:updateMenu()
+                self:showListMenu()
+            end,
+        }
     end
     local buttons = {
+        { { text = _("Language"), enabled = false } },
+        { language("Español", "es"), language("English", "en") },
         { { text = _("New random case…"), callback = function()
             UIManager:close(dialog)
             self:showRandomDialog()
@@ -629,12 +643,25 @@ function Murdoku:openCase(entry)
 end
 
 function Murdoku:startGame(entry, data)
-    local puzzle, err = Puzzle.parse(data, entry.id)
+    local overlay
+    if _.es() and Store.sourceOf(entry.id) == Store.SOURCE_SITE then
+        overlay = Store.loadOverlay(entry.id)
+        if not overlay and not Store.overlayKnown(entry.id) then
+            local ok, online = pcall(function() return NetworkMgr:isConnected() end)
+            if ok and online then
+                overlay = withMessage(_("Downloading the Spanish text…"), function()
+                    return Store.fetchOverlay(entry.id)
+                end)
+            end
+        end
+    end
+    local puzzle, err = Puzzle.parse(data, entry.id, overlay)
     if not puzzle then
         UIManager:show(InfoMessage:new{ text = _("This case can't be played here: ") .. tostring(err) })
         return
     end
     if entry.title and entry.title ~= entry.id then puzzle.title = entry.title end
+    if puzzle.title_display then puzzle.title = puzzle.title_display end
     local Game = require("murdoku_game")
     UIManager:show(Game:new{
         ui = self.ui,
