@@ -96,6 +96,14 @@ function Game:init()
         end
         self.state.notes = notes
     end
+    -- state.done keeps the list tick even when the board is cleared again.
+    self:markDone()
+    if self.state.solved and not Store.getOption("show_answers", false) then
+        self.state = { placed = {}, marks = {}, notes = {}, history = {},
+            solved = false, elapsed = 0, hints_shown = 0, done = self.state.done }
+        -- don't overwrite the saved answer unless something gets played
+        self.untouched_replay = true
+    end
     self.state.history = self.state.history or {}
     self.tool = nil      -- nil | "mark" | "erase"
     self.selected = nil
@@ -715,8 +723,10 @@ function Game:showMenu()
                         text = T("Clear the whole board and start this case again?"),
                         ok_text = T("Restart"),
                         ok_callback = function()
+                            self:markDone()
                             self.state = { placed = {}, marks = {}, notes = {}, history = {},
-                                solved = false, elapsed = 0, hints_shown = 0 }
+                                solved = false, elapsed = 0, hints_shown = 0, done = self.state.done }
+                            self.untouched_replay = nil
                             self.started_at = Game.now()
                             self.selected = nil
                             self.tool = nil
@@ -771,7 +781,18 @@ function Game:bankTime()
     self.started_at = now()
 end
 
+function Game:markDone()
+    if not self.state.solved or self.state.done == "solved" then return end
+    self.state.done = self.state.revealed and "revealed" or "solved"
+end
+
 function Game:save()
+    if self.untouched_replay then
+        local s = self.state
+        if not (s.solved or next(s.placed) or next(s.marks) or next(s.notes)) then return end
+        self.untouched_replay = nil
+    end
+    self:markDone()
     self:bankTime()
     local s = deepcopy(self.state)
     -- string keys survive serialisation reliably

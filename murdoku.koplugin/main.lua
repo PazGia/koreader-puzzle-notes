@@ -91,7 +91,9 @@ end
 local function statusFor(id)
     local st = Store.loadState(id)
     if type(st) ~= "table" then return nil end
+    if st.done == "solved" then return "solved" end
     if st.solved then return st.revealed and "revealed" or "solved" end
+    if st.done then return st.done end
     for _i, field in ipairs({ "placed", "marks", "notes" }) do
         if type(st[field]) == "table" and next(st[field]) then return "started" end
     end
@@ -173,15 +175,26 @@ function Murdoku:allEntries()
     return list
 end
 
---- Subtitle like the website's "42 puzzles · 0 completed".
+local function matches(e, f, status)
+    return (f.difficulty == "all" or e.difficulty == f.difficulty)
+        and (f.source == "all" or e.source == f.source)
+        and (f.status == "all"
+            or (f.status == "solved" and status == "solved")
+            or (f.status == "unsolved" and status ~= "solved" and status ~= "revealed"))
+end
+
+--- Subtitle like the website's "42 puzzles · 0 completed", for the filtered list.
 function Murdoku:subtitle()
-    local list = self:allEntries()
-    local solved = 0
-    for __, e in ipairs(list) do
-        if statusFor(e.id) == "solved" then solved = solved + 1 end
-    end
     local f = self:filterState()
-    local parts = { string.format(_("%d cases · %d solved"), #list, solved) }
+    local total, solved = 0, 0
+    for __, e in ipairs(self:allEntries()) do
+        local status = statusFor(e.id)
+        if matches(e, f, status) then
+            total = total + 1
+            if status == "solved" then solved = solved + 1 end
+        end
+    end
+    local parts = { string.format(_("%d cases · %d solved"), total, solved) }
     if f.source ~= "all" then
         for __, sf in ipairs(SOURCE_FILTERS) do if sf.id == f.source then table.insert(parts, _(sf.label)) end end
     end
@@ -209,12 +222,7 @@ function Murdoku:buildItems()
     end
     for __, e in ipairs(sortList(list, f.sort)) do
         local status = statusFor(e.id)
-        local keep = (f.difficulty == "all" or e.difficulty == f.difficulty)
-            and (f.source == "all" or e.source == f.source)
-            and (f.status == "all"
-                or (f.status == "solved" and status == "solved")
-                or (f.status == "unsolved" and status ~= "solved" and status ~= "revealed"))
-        if keep then
+        if matches(e, f, status) then
         local mark = status == "solved" and "✓ " or (status == "revealed" and "◌ " or (status == "started" and "… " or ""))
         local right = {}
         if SOURCE_TAG[e.source] then table.insert(right, _(SOURCE_TAG[e.source])) end
@@ -271,7 +279,36 @@ function Murdoku:listTitle(e)
     return e.title
 end
 
+local function setRotation(ui, mode)
+    if mode == nil or mode == Screen:getRotationMode() then return end
+    if ui then
+        ui:handleEvent(Event:new("SetRotationMode", mode))
+    else
+        Screen:setRotationMode(mode)
+    end
+    UIManager:setDirty("all", "full")
+end
+
+-- KOReader's own rotation while Murdoku is open (nil when it is closed).
+local outer_rotation
+
+function Murdoku:enterRotation()
+    if outer_rotation then return end
+    outer_rotation = Screen:getRotationMode()
+    setRotation(self.ui, Store.getOption("play_rotation"))
+end
+
+function Murdoku:leaveRotation()
+    if not outer_rotation then return end
+    local current = Screen:getRotationMode()
+    Store.setOption("play_rotation", current ~= outer_rotation and current or nil)
+    local back = outer_rotation
+    outer_rotation = nil
+    setRotation(self.ui, back)
+end
+
 function Murdoku:openCaseList(skip_refresh)
+    self:enterRotation()
     local show_retired = Store.getOption("show_retired", false)
     self.catalog = Store.cachedCatalog(show_retired)
     self.menu = Menu:new{
@@ -287,6 +324,7 @@ function Murdoku:openCaseList(skip_refresh)
         close_callback = function()
             UIManager:close(self.menu)
             self.menu = nil
+            self:leaveRotation()
         end,
     }
     -- KOReader draws the right-hand column ("Hard · 9×9") in a monospace font;
@@ -451,6 +489,12 @@ function Murdoku:showListMenu()
                 UIManager:close(dialog)
                 self:downloadAll()
             end } },
+            { { text = (Store.getOption("show_answers", false) and "☑ " or "☐ ") .. _("Show my answers on solved cases"),
+                callback = function()
+                    UIManager:close(dialog)
+                    Store.setOption("show_answers", not Store.getOption("show_answers", false))
+                    self:showListMenu()
+                end } },
             { { text = (show_retired and "☑ " or "☐ ") .. _("Show retired cases"), callback = function()
                 UIManager:close(dialog)
                 Store.setOption("show_retired", not show_retired)

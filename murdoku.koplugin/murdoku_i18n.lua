@@ -72,6 +72,7 @@ local ES = {
     ["Random"] = "Aleatorios",
     ["Refresh case list"] = "Actualizar la lista de casos",
     ["Show retired cases"] = "Mostrar casos retirados",
+    ["Show my answers on solved cases"] = "Mostrar mi solución en resueltos",
     ["Show"] = "Mostrar",
     ["Size"] = "Tamaño",
     ["Solved"] = "Resueltos",
