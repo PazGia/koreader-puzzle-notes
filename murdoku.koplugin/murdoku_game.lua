@@ -178,13 +178,8 @@ function Game:buildLayout()
     local general = Puzzle.generalClues(p)
     local function generalBox(width)
         if not general or #general == 0 then return nil, 0 end
-        local pad, bw = Size.padding.default, Size.border.thick
-        local box = FrameContainer:new{
-            bordersize = bw, padding = pad, margin = 0, background = Blitbuffer.COLOR_WHITE,
-            TextBoxWidget:new{ text = T("General: ") .. table.concat(general, " "),
-                face = Font:getFace("cfont", 17), bold = true, alignment = "center",
-                width = width - 2 * (pad + bw) },
-        }
+        local text = table.concat(general, " ")
+        local box = Cards.generalWidget(p, T("General: "), text, width)
         return box, box:getSize().h + margin
     end
 

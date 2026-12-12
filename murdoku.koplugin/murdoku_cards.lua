@@ -89,7 +89,9 @@ end
 
 -- Card heights: the regular minimum, and the compact cards used instead of
 -- paging when everyone doesn't fit.
-local MIN_CARD, COMPACT_CARD, COMPACT_MIN = 72, 58, 36
+local MIN_CARD, COMPACT_CARD, COMPACT_MIN = 72, 58, 30
+-- compact cards shorter than this put the name and the clue in one paragraph
+local ONE_LINE_BELOW = 50
 
 local function columnsFor(width) return width >= Screen:scaleBySize(500) and 2 or 1 end
 
@@ -196,51 +198,45 @@ function SuspectPanel:build()
     end
 end
 
--- Small face on the left; name, then the clue in the largest size that fits.
+-- Compact card. With room: small face, name, clue below. When there are many
+-- people: no face, "Name: clue" in one paragraph. The size never changes with
+-- the selection (the thick frame is painted around the card in paintTo).
 function SuspectPanel:compactCard(i)
     local g = self.game
     local s = self.puzzle.suspects[i]
     local gap = Size.padding.small
-    local selected = g.selected == i
     local pos = g.state.placed[i]
-    local bw = selected and Size.border.thick * 2 or Size.border.thin
+    local bw = Size.border.thin
     local w, h = self.card_w - 2 * gap, self.card_h - 2 * gap
     local pad = math.max(0, Size.border.thick - bw)
     local inner_h = h - 2 * bw - 2 * pad
     -- room for the ♀/♂ mark in the top left corner
-    local mark_w = Screen:scaleBySize(9)
-    local fsz = math.max(10, math.min(inner_h, Screen:scaleBySize(34)))
-    local text_w = w - 2 * bw - 2 * pad - mark_w - fsz - gap
-    local head = nameBadge(s, self.f_badge, pos ~= nil, text_w)
+    local mark_w = Screen:scaleBySize(13)
     local clue = Puzzle.clueText(s)
     if pos then clue = clue .. string.format(" [R%d\u{00A0}C%d]", pos[1], pos[2]) end
-    local clue_h = inner_h - head:getSize().h
+    local row = HorizontalGroup:new{ align = "top", HorizontalSpan:new{ width = mark_w } }
+    if self.card_h < Screen:scaleBySize(ONE_LINE_BELOW) then
+        local text_w = w - 2 * bw - 2 * pad - mark_w
+        local name = s.name
+        if name:sub(1, 1):upper() ~= s.letter then name = s.letter .. " · " .. name end
+        table.insert(row, self:clueWidget(i, clue, text_w, inner_h, 12, name .. ": "))
+    else
+        local fsz = math.max(10, math.min(inner_h, Screen:scaleBySize(34)))
+        local text_w = w - 2 * bw - 2 * pad - mark_w - fsz - gap
+        local head = nameBadge(s, self.f_badge, pos ~= nil, text_w)
+        table.insert(row, faceImage(s, fsz))
+        table.insert(row, HorizontalSpan:new{ width = gap })
+        table.insert(row, VerticalGroup:new{ align = "left",
+            head,
+            self:clueWidget(i, clue, text_w, inner_h - head:getSize().h, 13),
+        })
+    end
     return FrameContainer:new{
         width = w, height = h, bordersize = bw, padding = pad, margin = 0,
-        color = selected and C.COLOR_BLACK or C.COLOR_DARK_GRAY,
+        color = C.COLOR_DARK_GRAY,
         background = C.COLOR_WHITE,
-        HorizontalGroup:new{ align = "top",
-            HorizontalSpan:new{ width = mark_w },
-            faceImage(s, fsz),
-            HorizontalSpan:new{ width = gap },
-            VerticalGroup:new{ align = "left",
-                head,
-                self:clueWidget(i, clue, text_w, clue_h, self:fitSize(clue, text_w, clue_h)),
-            },
-        },
+        row,
     }
-end
-
-function SuspectPanel:fitSize(clue, w, h)
-    for size = 13, 10, -1 do
-        -- a slightly narrower probe leaves room for the bold keywords
-        local probe = TextBoxWidget:new{ text = clue, face = Font:getFace("cfont", size),
-            width = math.floor(w * 0.95) }
-        local ok = probe:getSize().h <= h
-        probe:free()
-        if ok then return Font:getFace("cfont", size) end
-    end
-    return Font:getFace("cfont", 9)
 end
 
 -- Same width for every card's face/name column, so the clues line up.
@@ -263,28 +259,32 @@ local CLUE_CSS = [[
 @font-face { font-family: 'MurdokuSans'; src: url('fonts/noto/NotoSans-Italic.ttf'); font-style: italic }
 @page { margin: 0; }
 body { margin: 0; padding: 0; line-height: 1.15; text-align: left; font-family: 'MurdokuSans'; }
-p { margin: 0; text-indent: 0; }
+p { margin: 0; text-indent: 0; orphans: 1; widows: 1; }
 ]]
 
-function SuspectPanel:clueWidget(i, clue, w, h, face)
-    face = face or self.f_clue
+-- The clue at the largest size (up to max_size) at which all of it fits.
+-- `name`, if given, starts the paragraph in bold.
+function SuspectPanel:clueWidget(i, clue, w, h, max_size, name)
+    max_size = max_size or 14
     self.clue_cache = self.clue_cache or {}
-    local key = i .. ":" .. w .. "x" .. h .. ":" .. face.size .. ":" .. clue
+    local key = table.concat({ i, w, h, max_size, name or "", clue }, ":")
     local wd = self.clue_cache[key]
-    if not wd then
-        local ok, HtmlBoxWidget = pcall(require, "ui/widget/htmlboxwidget")
-        if ok then
-            wd = HtmlBoxWidget:new{ dimen = Geom:new{ w = w, h = h } }
-            local okc = pcall(wd.setContent, wd, "<p>" .. Parse.html(self.puzzle, clue) .. "</p>",
-                CLUE_CSS, math.floor(face.size * 1.0))
-            if not okc then wd = nil end
+    if wd then return wd end
+    local ok, HtmlBoxWidget = pcall(require, "ui/widget/htmlboxwidget")
+    if ok then
+        local body = "<p>" .. (name and ("<b>" .. name .. "</b>") or "") .. Parse.html(self.puzzle, clue) .. "</p>"
+        for size = max_size, 7, -1 do
+            local box = HtmlBoxWidget:new{ dimen = Geom:new{ w = w, h = h } }
+            if not pcall(box.setContent, box, body, CLUE_CSS, math.floor(Font:getFace("cfont", size).size)) then break end
+            if (box.page_count or 1) <= 1 or size == 7 then wd = box break end
+            box:free()
         end
-        if not wd then
-            wd = TextBoxWidget:new{ text = clue, face = face, width = w,
-                height = h, height_overflow_show_ellipsis = true }
-        end
-        self.clue_cache[key] = wd
     end
+    if not wd then
+        wd = TextBoxWidget:new{ text = (name or "") .. clue, face = Font:getFace("cfont", 10), width = w,
+            height = h, height_overflow_show_ellipsis = true }
+    end
+    self.clue_cache[key] = wd
     return wd
 end
 
@@ -309,6 +309,10 @@ function SuspectPanel:paintTo(bb, x, y)
         local cx = x + col * self.card_w + gap
         local cy = y + self.strip_h + row * self.card_h + gap
         c.w:paintTo(bb, cx, cy)
+        -- compact cards mark the selection with a frame around the card
+        if self.compact and self.game.selected == c.i then
+            bb:paintBorder(cx - gap, cy - gap, self.card_w, self.card_h, Size.border.thick * 2, C.COLOR_BLACK)
+        end
         -- woman / man mark in the top left corner
         local mark = TextWidget:new{ text = c.female and "♀" or "♂", face = self.f_name, bold = true }
         mark:paintTo(bb, cx + Size.border.thick * 2, cy + Size.border.thick)
@@ -408,6 +412,27 @@ Popup.onHoldClose = Popup.close
 Popup.onClose = Popup.close
 
 local M = { SuspectPanel = SuspectPanel, compactHeight = compactHeight }
+
+--- General clues above the board: plain text, only the label in bold.
+function M.generalWidget(p, label, text, width)
+    local f = Font:getFace("cfont", 15)
+    local probe = TextBoxWidget:new{ text = label .. text, face = f, width = math.floor(width * 0.95) }
+    local h = probe:getSize().h + math.floor(f.size * 0.4)
+    probe:free()
+    local ok, HtmlBoxWidget = pcall(require, "ui/widget/htmlboxwidget")
+    if ok then
+        local css = CLUE_CSS .. "body { text-align: center; }"
+        for _ = 1, 4 do
+            local wd = HtmlBoxWidget:new{ dimen = Geom:new{ w = width, h = h } }
+            if not pcall(wd.setContent, wd, "<p><b>" .. label .. "</b>" .. (text:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")) .. "</p>",
+                    css, math.floor(f.size)) then break end
+            if (wd.page_count or 1) <= 1 then return wd end
+            wd:free()
+            h = h + math.floor(f.size * 1.3)
+        end
+    end
+    return TextBoxWidget:new{ text = label .. text, face = f, width = width, alignment = "center" }
+end
 
 local function popupClue(p, clue, w)
     local f = Font:getFace("cfont", 21)
