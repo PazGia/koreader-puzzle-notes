@@ -31,6 +31,8 @@ local InputContainer = require("ui/widget/container/inputcontainer")
 local Size = require("ui/size")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextViewer = require("ui/widget/textviewer")
+local OverlapGroup = require("ui/widget/overlapgroup")
+local TextWidget = require("ui/widget/textwidget")
 local TitleBar = require("ui/widget/titlebar")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
@@ -122,12 +124,16 @@ function Game:buildLayout()
     local margin = Size.padding.default
 
     local diff = self.entry and self.entry.difficulty and T(Store.DIFFICULTY_LABEL[self.entry.difficulty])
-    local subtitle = string.format(T("%s%d×%d · %d suspects"), diff and (diff .. " · ") or "", p.w, p.h, #p.suspects)
+    -- one-line header: difficulty on the left, title and clock centred
+    local level = diff and TextWidget:new{ text = diff, face = Font:getFace("x_smallinfofont") }
     self.title_bar = TitleBar:new{
         width = sw,
         fullscreen = true,
         title = self:titleText(),
-        subtitle = subtitle,
+        -- keep the title clear of the label (the close button side already reserves some room)
+        title_h_padding = level and math.max(Size.padding.large,
+            level:getSize().w + 2 * Size.padding.large - Screen:scaleBySize(34)) or nil,
+        title_shrink_font_to_fit = true,
         with_bottom_line = true,
         close_callback = function() self:onClose() end,
     }
@@ -137,6 +143,16 @@ function Game:buildLayout()
     self.dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh }
     self.clue_face = Font:getFace("cfont", 19)
     local line_h = self.clue_face.ftsize:getHeightAndAscender()
+    local header = self.title_bar
+    if level then
+        local size = self.title_bar:getSize()
+        level.overlap_offset = { Size.padding.large, math.floor((size.h - level:getSize().h) / 2) }
+        header = OverlapGroup:new{
+            dimen = Geom:new{ w = sw, h = self.title_bar:getHeight() },
+            self.title_bar,
+            level,
+        }
+    end
     local body_h = sh - self.title_bar:getHeight() - margin
 
     local function makeToolbar(width)
@@ -227,7 +243,7 @@ function Game:buildLayout()
         background = Blitbuffer.COLOR_WHITE,
         VerticalGroup:new{
             align = "left",
-            self.title_bar,
+            header,
             content,
         },
     }
