@@ -18,7 +18,7 @@ local CACHE = DataStorage:getDataDir() .. "/murdoku/faces/"
 local MALE = { "short1", "short2", "short3", "short4", "short5", "flatTop", "pomp", "shaved2", "noHair1",
     "grayShort", "medium1", "dreads1", "afro", "cornrows", "twists", "mohawk" }
 local FEMALE = { "long", "bun", "bangs", "longBangs", "medium2", "longCurly", "mediumBangs", "bun2", "buns",
-    "grayBun", "mediumStraight", "longAfro", "bantuKnots", "twists2", "grayMedium", "medium3" }
+    "grayBun", "mediumStraight", "afro", "bantuKnots", "twists2", "grayMedium", "medium3" }
 local FACIAL = { "full", "full2", "full3", "full4", "goatee1", "goatee2", "chin", "moustache1", "moustache2",
     "moustache3", "moustache4", "moustache5", "moustache6", "moustache7", "moustache8", "moustache9" }
 local GLASSES = { "glasses", "glasses2", "glasses3", "glasses4", "glasses5", "sunglasses", "sunglasses2" }

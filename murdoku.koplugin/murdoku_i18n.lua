@@ -281,7 +281,7 @@ I.HOW_TO_PLAY_ES = [[
 <li><b>"Otra persona de su zona estaba en una silla"</b>: alguien más de su zona (puede ser la víctima) está en una silla.</li>
 <li><b>"junto a una mesa y una planta"</b>: junto a las dos.</li>
 <li><b>"en la Cocina o en el Hall"</b>: en cualquiera de las dos.</li>
-<li>Las <b>pistas generales</b> (arriba de los sospechosos) valen para todos, la víctima incluida.</li>
+<li>Las <b>pistas generales</b> (arriba del tablero) valen para todos, la víctima incluida.</li>
 </ul>
 
 <h2>Controles</h2>
@@ -300,7 +300,7 @@ I.HOW_TO_PLAY_ES = [[
 <li><b>Deshacer</b>: vuelve atrás la última acción, sin límite.</li>
 <li><b>Lamparita</b>: muestra la siguiente ayuda.</li>
 <li><b>Comprobar</b>: te dice si las personas que colocaste están bien.</li>
-<li><b>Menú</b>: todas las pistas, opciones, reiniciar, ver la solución, girar.</li>
+<li><b>Menú</b>: ayudas, opciones, reiniciar, ver la solución, girar.</li>
 </ul>
 
 <h2>Consejos</h2>

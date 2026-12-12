@@ -93,27 +93,12 @@ local MIN_CARD, COMPACT_CARD, COMPACT_MIN = 72, 58, 36
 
 local function columnsFor(width) return width >= Screen:scaleBySize(500) and 2 or 1 end
 
--- one line for the status strip, two if the general clues need it
-local function stripHeight(puzzle, width)
-    local face = Font:getFace("cfont", 16)
-    local line = face.ftsize:getHeightAndAscender()
-    local lines = columnsFor(width) == 2 and 1 or 2
-    local gen = Puzzle.generalClues(puzzle)
-    if gen and #gen > 0 then
-        local tb = TextBoxWidget:new{ text = T("General: ") .. table.concat(gen, " "), face = face,
-            width = width - Screen:scaleBySize(90) - 2 * Size.padding.small }
-        lines = math.max(lines, math.min(3, #tb.vertical_string_list))
-        tb:free()
-    end
-    return math.max(math.floor(line * lines + Size.padding.small * 2), Screen:scaleBySize(30))
-end
-
 --- If regular cards wouldn't all fit in `height`, the height compact cards need
 -- to show everyone on one page; nil when regular cards already fit.
 local function compactHeight(puzzle, width, height)
-    local n, cols, strip = #puzzle.suspects, columnsFor(width), stripHeight(puzzle, width)
-    if n <= math.max(1, math.floor((height - strip) / Screen:scaleBySize(MIN_CARD))) * cols then return nil end
-    return strip + math.ceil(n / cols) * Screen:scaleBySize(COMPACT_CARD)
+    local n, cols = #puzzle.suspects, columnsFor(width)
+    if n <= math.max(1, math.floor(height / Screen:scaleBySize(MIN_CARD))) * cols then return nil end
+    return math.ceil(n / cols) * Screen:scaleBySize(COMPACT_CARD)
 end
 
 local SuspectPanel = InputContainer:extend{
@@ -125,14 +110,13 @@ local SuspectPanel = InputContainer:extend{
 
 function SuspectPanel:init()
     self.dimen = Geom:new{ x = 0, y = 0, w = self.width, h = self.height }
-    self.f_strip = Font:getFace("cfont", 16)
     self.f_name = Font:getFace("cfont", 13)
     self.f_clue = Font:getFace("cfont", 14)
     self.f_badge = Font:getFace("cfont", 12)
     local n = #self.puzzle.suspects
     self.cols = columnsFor(self.width)
-    self.strip_h = stripHeight(self.puzzle, self.width)
-    local avail = self.height - self.strip_h
+    self.strip_h = 0
+    local avail = self.height
     self.compact = compactHeight(self.puzzle, self.width, self.height) ~= nil
     local min_h = Screen:scaleBySize(self.compact and COMPACT_MIN or MIN_CARD)
     self.rows = math.max(1, math.floor(avail / min_h))
@@ -140,6 +124,13 @@ function SuspectPanel:init()
     self.rows = math.min(self.rows, math.ceil(n / self.cols))
     self.per_page = self.rows * self.cols
     self.pages = math.ceil(n / self.per_page)
+    if self.pages > 1 then -- leave room for the page arrows
+        self.strip_h = Screen:scaleBySize(30)
+        avail = self.height - self.strip_h
+        self.rows = math.max(1, math.min(self.rows, math.floor(avail / min_h)))
+        self.per_page = self.rows * self.cols
+        self.pages = math.ceil(n / self.per_page)
+    end
     self.card_w = math.floor(self.width / self.cols)
     self.card_h = math.min(math.floor(avail / self.rows), Screen:scaleBySize(self.compact and 80 or 130))
     self.page = 1
@@ -297,18 +288,12 @@ function SuspectPanel:clueWidget(i, clue, w, h, face)
     return wd
 end
 
-function SuspectPanel:stripText()
-    return self.game:statusText()
-end
-
 function SuspectPanel:paintTo(bb, x, y)
     self.dimen.x, self.dimen.y = x, y
     bb:paintRect(x, y, self.dimen.w, self.dimen.h, C.COLOR_WHITE)
     local gap = Size.padding.small
-    -- status / general clue strip, with a pager on the right
-    local pager_w = 0
-    if self.pages > 1 then
-        pager_w = Screen:scaleBySize(90)
+    if self.pages > 1 then -- pager on the right, above the cards
+        local pager_w = Screen:scaleBySize(90)
         local t = TextWidget:new{ text = string.format("‹ %d/%d ›", self.page, self.pages),
             face = self.f_name, bold = true }
         local ts = t:getSize()
@@ -316,14 +301,6 @@ function SuspectPanel:paintTo(bb, x, y)
             Size.border.thin, C.COLOR_BLACK)
         t:paintTo(bb, math.floor(x + self.width - pager_w / 2 - ts.w / 2), math.floor(y + (self.strip_h - ts.h) / 2))
         t:free()
-    end
-    local text = self:stripText()
-    if text and text ~= "" then
-        local tb = TextBoxWidget:new{ text = text, face = self.f_strip,
-            width = self.width - pager_w - 2 * gap, height = self.strip_h - 2 * gap,
-            height_overflow_show_ellipsis = true }
-        tb:paintTo(bb, x + gap, y + gap)
-        tb:free()
     end
     self.rects = {}
     for k, c in ipairs(self.cards) do
@@ -364,13 +341,10 @@ function SuspectPanel:onTapPanel(_, ges)
     local i = self:hit(ges.pos)
     if i then
         self.game:onSuspectTap(i)
-    elseif ges.pos.y < self.dimen.y + self.strip_h then
-        if self.pages > 1 and ges.pos.x > self.dimen.x + self.width - Screen:scaleBySize(90) then
-            local mid = self.dimen.x + self.width - Screen:scaleBySize(45)
-            self:turn(ges.pos.x < mid and -1 or 1)
-        else
-            self.game:showAllClues()
-        end
+    elseif self.pages > 1 and ges.pos.y < self.dimen.y + self.strip_h
+            and ges.pos.x > self.dimen.x + self.width - Screen:scaleBySize(90) then
+        local mid = self.dimen.x + self.width - Screen:scaleBySize(45)
+        self:turn(ges.pos.x < mid and -1 or 1)
     end
     return true
 end

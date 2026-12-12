@@ -174,26 +174,52 @@ function Game:buildLayout()
         }
     end
 
+    -- General clues (only some cases have them) get a box above the board.
+    local general = Puzzle.generalClues(p)
+    local function generalBox(width)
+        if not general or #general == 0 then return nil, 0 end
+        local pad, bw = Size.padding.default, Size.border.thick
+        local box = FrameContainer:new{
+            bordersize = bw, padding = pad, margin = 0, background = Blitbuffer.COLOR_WHITE,
+            TextBoxWidget:new{ text = T("General: ") .. table.concat(general, " "),
+                face = Font:getFace("cfont", 17), bold = true, alignment = "center",
+                width = width - 2 * (pad + bw) },
+        }
+        return box, box:getSize().h + margin
+    end
+
+    local function stacked(box, board_area)
+        local group = VerticalGroup:new{ align = "center" }
+        if box then
+            table.insert(group, box)
+            table.insert(group, VerticalSpan:new{ width = margin })
+        end
+        table.insert(group, board_area)
+        return group
+    end
+
     local content
     if not self.landscape then
         -- Portrait: board on top, suspect cards and the toolbar underneath.
         local w = sw - 2 * margin
         self.button_table = makeToolbar(w)
         local tb_h = self.button_table:getSize().h
-        local board_max = math.floor((body_h - tb_h) * 0.6)
+        local general_box, general_h = generalBox(w)
+        local room = body_h - tb_h - general_h
+        local board_max = math.floor(room * 0.6)
         -- many suspects: a somewhat smaller board keeps them all on one page
-        local need = Cards.compactHeight(p, w, body_h - tb_h - board_max - 3 * margin)
+        local need = Cards.compactHeight(p, w, room - board_max - 3 * margin)
         if need then
-            board_max = math.min(board_max, math.max(math.floor((body_h - tb_h) * 0.48), body_h - tb_h - need - 3 * margin))
+            board_max = math.min(board_max, math.max(math.floor(room * 0.48), room - need - 3 * margin))
         end
         self.board = Widgets.Board:new{ puzzle = p, game = self, width = w, height = board_max }
         local board_h = self.board.dimen.h
-        local panel_h = body_h - tb_h - board_h - 3 * margin
+        local panel_h = room - board_h - 3 * margin
         self.panel = Cards.SuspectPanel:new{ puzzle = p, game = self, width = w, height = panel_h }
         content = VerticalGroup:new{
             align = "center",
             VerticalSpan:new{ width = margin },
-            CenterContainer:new{ dimen = Geom:new{ w = sw, h = board_h }, self.board },
+            stacked(general_box, CenterContainer:new{ dimen = Geom:new{ w = sw, h = board_h }, self.board }),
             VerticalSpan:new{ width = margin },
             self.panel,
             VerticalSpan:new{ width = margin },
@@ -205,13 +231,16 @@ function Game:buildLayout()
         if Cards.compactHeight(p, panel_min, body_h - Screen:scaleBySize(46) - margin) then
             panel_min = math.max(math.floor(sw * 0.38), panel_min)
         end
-        local board_h = body_h - margin
+        local general_box, general_h = generalBox(math.min(sw - panel_min - 3 * margin,
+            body_h - margin - Screen:scaleBySize(40)))
+        local board_h = body_h - margin - general_h
         self.board = Widgets.Board:new{
             puzzle = p, game = self,
             width = sw - panel_min - 3 * margin,
             height = board_h,
         }
-        local panel_w = sw - self.board.dimen.w - 3 * margin
+        local left_w = math.max(self.board.dimen.w, general_box and general_box:getSize().w or 0)
+        local panel_w = sw - left_w - 3 * margin
         self.button_table = makeToolbar(panel_w)
         local panel_h = body_h - self.button_table:getSize().h - 2 * margin
         self.panel = Cards.SuspectPanel:new{ puzzle = p, game = self, width = panel_w, height = panel_h }
@@ -220,7 +249,7 @@ function Game:buildLayout()
             HorizontalSpan:new{ width = margin },
             VerticalGroup:new{
                 VerticalSpan:new{ width = margin },
-                CenterContainer:new{ dimen = Geom:new{ w = self.board.dimen.w, h = board_h }, self.board },
+                stacked(general_box, CenterContainer:new{ dimen = Geom:new{ w = left_w, h = board_h }, self.board }),
             },
             HorizontalSpan:new{ width = margin },
             VerticalGroup:new{
@@ -301,25 +330,6 @@ function Game:setTool(tool)
     self:updateHighlight()
     self:updateClue()
     self:refresh()
-end
-
--- Text for the strip above the suspect cards.
-function Game:statusText()
-    local p = self.puzzle
-    if self.state.solved then
-        local m = p.murderer and p.suspects[p.murderer]
-        return T("Case closed") .. (m and string.format(T(": %s is the murderer!"), m.name) or "!")
-            .. T(" Tap here for all clues.")
-    elseif self.tool == "mark" then
-        return T("X mode: tap squares to cross them out. Tap the X button again to stop.")
-    elseif self.tool == "erase" then
-        return T("Eraser: tap squares to clear them. Tap the eraser button again to stop.")
-    elseif Puzzle.generalClues(p) and #Puzzle.generalClues(p) > 0 then
-        return T("General: ") .. table.concat(Puzzle.generalClues(p), " ")
-    elseif self.selected then
-        return (string.format(T("%s: tap = note, hold = place."), p.suspects[self.selected].name):gsub(" = ", "\u{00A0}=\u{00A0}"))
-    end
-    return T("Pick a suspect: tap a square for a note, hold it to place.")
 end
 
 function Game:updateClue()
@@ -625,33 +635,6 @@ end
 
 -- Menu ------------------------------------------------------------------------
 
-function Game:showAllClues()
-    local p = self.puzzle
-    local lines = {}
-    local general = Puzzle.generalClues(p)
-    if general and #general > 0 then
-        local g = {}
-        for _, t in ipairs(general) do table.insert(g, "• " .. t) end
-        table.insert(lines, T("General clues (apply to everyone)\n") .. table.concat(g, "\n"))
-    end
-    for i, s in ipairs(p.suspects) do
-        local pos = self.state.placed[i]
-        local label = s.name:sub(1, 1):upper() == s.letter and s.name or (s.letter .. " · " .. s.name)
-        table.insert(lines, string.format("%s%s%s\n%s", label,
-            T(s.is_victim and " (victim)" or (s.female and " (woman)" or " (man)")),
-            pos and string.format("  [R%d C%d]", pos[1], pos[2]) or "",
-            Puzzle.clueText(s)))
-    end
-    local areas = {}
-    for _, room in pairs(p.rooms) do table.insert(areas, Puzzle.roomLabel(room)) end
-    table.sort(areas)
-    table.insert(lines, T("Areas: ") .. table.concat(areas, ", "))
-    UIManager:show(TextViewer:new{
-        title = p.title .. T(" – Clues"),
-        text = table.concat(lines, "\n\n"),
-    })
-end
-
 function Game:showHint()
     local p = self.puzzle
     if #p.hints == 0 then
@@ -713,8 +696,7 @@ function Game:showMenu()
     dialog = ButtonDialog:new{
         title = p.title,
         buttons = {
-            { { text = T("All clues"), callback = function() close(); self:showAllClues() end },
-              { text = string.format(T("Hint (%d/%d)"), math.min(self.state.hints_shown, #p.hints), #p.hints),
+            { { text = string.format(T("Hint (%d/%d)"), math.min(self.state.hints_shown, #p.hints), #p.hints),
                 enabled = #p.hints > 0,
                 callback = function() close(); self:showHint() end } },
             { { text = T("How to play"), callback = function()

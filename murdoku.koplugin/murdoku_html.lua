@@ -149,7 +149,7 @@ M.HOW_TO_PLAY = [[
 <li><b>"Someone else in her area was on a chair"</b> / <b>"in the same area as someone else on a chair"</b>: another person in her area (it can be the victim) is on a chair.</li>
 <li><b>"beside a table and a plant"</b>: beside both.</li>
 <li><b>"in the Kitchen or the Hall"</b>: in either one.</li>
-<li><b>General clues</b> (shown above the suspects) apply to everyone, the victim included.</li>
+<li><b>General clues</b> (shown above the board) apply to everyone, the victim included.</li>
 </ul>
 
 <h2>Controls</h2>
@@ -168,7 +168,7 @@ M.HOW_TO_PLAY = [[
 <li><b>Undo</b>: takes back the last action. There is no limit.</li>
 <li><b>Lightbulb</b>: reveal the next hint.</li>
 <li><b>Check</b>: shows whether the people you've placed are right.</li>
-<li><b>Menu</b>: all clues, options, restart, reveal the solution, rotate.</li>
+<li><b>Menu</b>: hints, options, restart, reveal the solution, rotate.</li>
 </ul>
 
 <h2>Tips</h2>
