@@ -165,6 +165,11 @@ function Game:buildLayout()
         self.button_table = makeToolbar(w)
         local tb_h = self.button_table:getSize().h
         local board_max = math.floor((body_h - tb_h) * 0.6)
+        -- many suspects: a somewhat smaller board keeps them all on one page
+        local need = Cards.compactHeight(p, w, body_h - tb_h - board_max - 3 * margin)
+        if need then
+            board_max = math.min(board_max, math.max(math.floor((body_h - tb_h) * 0.48), body_h - tb_h - need - 3 * margin))
+        end
         self.board = Widgets.Board:new{ puzzle = p, game = self, width = w, height = board_max }
         local board_h = self.board.dimen.h
         local panel_h = body_h - tb_h - board_h - 3 * margin
@@ -181,6 +186,9 @@ function Game:buildLayout()
     else
         -- Landscape: board on the left; cards and the toolbar on the right.
         local panel_min = math.max(math.floor(sw * 0.32), Screen:scaleBySize(240))
+        if Cards.compactHeight(p, panel_min, body_h - Screen:scaleBySize(46) - margin) then
+            panel_min = math.max(math.floor(sw * 0.38), panel_min)
+        end
         local board_h = body_h - margin
         self.board = Widgets.Board:new{
             puzzle = p, game = self,

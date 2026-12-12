@@ -87,6 +87,35 @@ end
 -- SuspectPanel
 --------------------------------------------------------------------------------
 
+-- Card heights: the regular minimum, and the compact cards used instead of
+-- paging when everyone doesn't fit.
+local MIN_CARD, COMPACT_CARD, COMPACT_MIN = 72, 58, 36
+
+local function columnsFor(width) return width >= Screen:scaleBySize(500) and 2 or 1 end
+
+-- one line for the status strip, two if the general clues need it
+local function stripHeight(puzzle, width)
+    local face = Font:getFace("cfont", 16)
+    local line = face.ftsize:getHeightAndAscender()
+    local lines = columnsFor(width) == 2 and 1 or 2
+    local gen = Puzzle.generalClues(puzzle)
+    if gen and #gen > 0 then
+        local tb = TextBoxWidget:new{ text = T("General: ") .. table.concat(gen, " "), face = face,
+            width = width - Screen:scaleBySize(90) - 2 * Size.padding.small }
+        lines = math.max(lines, math.min(3, #tb.vertical_string_list))
+        tb:free()
+    end
+    return math.max(math.floor(line * lines + Size.padding.small * 2), Screen:scaleBySize(30))
+end
+
+--- If regular cards wouldn't all fit in `height`, the height compact cards need
+-- to show everyone on one page; nil when regular cards already fit.
+local function compactHeight(puzzle, width, height)
+    local n, cols, strip = #puzzle.suspects, columnsFor(width), stripHeight(puzzle, width)
+    if n <= math.max(1, math.floor((height - strip) / Screen:scaleBySize(MIN_CARD))) * cols then return nil end
+    return strip + math.ceil(n / cols) * Screen:scaleBySize(COMPACT_CARD)
+end
+
 local SuspectPanel = InputContainer:extend{
     puzzle = nil,
     game = nil,
@@ -101,28 +130,18 @@ function SuspectPanel:init()
     self.f_clue = Font:getFace("cfont", 14)
     self.f_badge = Font:getFace("cfont", 12)
     local n = #self.puzzle.suspects
-    self.cols = self.width >= Screen:scaleBySize(500) and 2 or 1
-    -- one line for the status strip, two if the general clues need it
-    local line = self.f_strip.ftsize:getHeightAndAscender()
-    local lines = self.cols == 2 and 1 or 2
-    local gen = Puzzle.generalClues(self.puzzle)
-    if gen and #gen > 0 then
-        local tb = TextBoxWidget:new{ text = T("General: ") .. table.concat(gen, " "), face = self.f_strip,
-            width = self.width - Screen:scaleBySize(90) - 2 * Size.padding.small }
-        lines = math.max(lines, math.min(3, #tb.vertical_string_list))
-        tb:free()
-    end
-    self.strip_h = math.floor(line * lines + Size.padding.small * 2)
-    self.strip_h = math.max(self.strip_h, Screen:scaleBySize(30))
+    self.cols = columnsFor(self.width)
+    self.strip_h = stripHeight(self.puzzle, self.width)
     local avail = self.height - self.strip_h
-    local min_h = Screen:scaleBySize(72)
+    self.compact = compactHeight(self.puzzle, self.width, self.height) ~= nil
+    local min_h = Screen:scaleBySize(self.compact and COMPACT_MIN or MIN_CARD)
     self.rows = math.max(1, math.floor(avail / min_h))
     -- don't make more rows than needed
     self.rows = math.min(self.rows, math.ceil(n / self.cols))
     self.per_page = self.rows * self.cols
     self.pages = math.ceil(n / self.per_page)
     self.card_w = math.floor(self.width / self.cols)
-    self.card_h = math.min(math.floor(avail / self.rows), Screen:scaleBySize(130))
+    self.card_h = math.min(math.floor(avail / self.rows), Screen:scaleBySize(self.compact and 80 or 130))
     self.page = 1
     local range = function() return self.dimen end
     self.ges_events = {
@@ -147,6 +166,9 @@ function SuspectPanel:build()
     self.cards = {}
     local first = (self.page - 1) * self.per_page + 1
     for i = first, math.min(#p.suspects, first + self.per_page - 1) do
+        if self.compact then
+            table.insert(self.cards, { i = i, w = self:compactCard(i), female = p.suspects[i].female })
+        else
         local s = p.suspects[i]
         local selected = g.selected == i
         local pos = g.state.placed[i]
@@ -178,8 +200,56 @@ function SuspectPanel:build()
                 body,
             },
         }
-        table.insert(self.cards, { i = i, w = card })
+        table.insert(self.cards, { i = i, w = card, female = s.female })
+        end
     end
+end
+
+-- Small face on the left; name, then the clue in the largest size that fits.
+function SuspectPanel:compactCard(i)
+    local g = self.game
+    local s = self.puzzle.suspects[i]
+    local gap = Size.padding.small
+    local selected = g.selected == i
+    local pos = g.state.placed[i]
+    local bw = selected and Size.border.thick * 2 or Size.border.thin
+    local w, h = self.card_w - 2 * gap, self.card_h - 2 * gap
+    local pad = math.max(0, Size.border.thick - bw)
+    local inner_h = h - 2 * bw - 2 * pad
+    -- room for the ♀/♂ mark in the top left corner
+    local mark_w = Screen:scaleBySize(9)
+    local fsz = math.max(10, math.min(inner_h, Screen:scaleBySize(34)))
+    local text_w = w - 2 * bw - 2 * pad - mark_w - fsz - gap
+    local head = nameBadge(s, self.f_badge, pos ~= nil, text_w)
+    local clue = Puzzle.clueText(s)
+    if pos then clue = clue .. string.format(" [R%d\u{00A0}C%d]", pos[1], pos[2]) end
+    local clue_h = inner_h - head:getSize().h
+    return FrameContainer:new{
+        width = w, height = h, bordersize = bw, padding = pad, margin = 0,
+        color = selected and C.COLOR_BLACK or C.COLOR_DARK_GRAY,
+        background = C.COLOR_WHITE,
+        HorizontalGroup:new{ align = "top",
+            HorizontalSpan:new{ width = mark_w },
+            faceImage(s, fsz),
+            HorizontalSpan:new{ width = gap },
+            VerticalGroup:new{ align = "left",
+                head,
+                self:clueWidget(i, clue, text_w, clue_h, self:fitSize(clue, text_w, clue_h)),
+            },
+        },
+    }
+end
+
+function SuspectPanel:fitSize(clue, w, h)
+    for size = 13, 10, -1 do
+        -- a slightly narrower probe leaves room for the bold keywords
+        local probe = TextBoxWidget:new{ text = clue, face = Font:getFace("cfont", size),
+            width = math.floor(w * 0.95) }
+        local ok = probe:getSize().h <= h
+        probe:free()
+        if ok then return Font:getFace("cfont", size) end
+    end
+    return Font:getFace("cfont", 9)
 end
 
 -- Same width for every card's face/name column, so the clues line up.
@@ -205,20 +275,21 @@ body { margin: 0; padding: 0; line-height: 1.15; text-align: left; font-family: 
 p { margin: 0; text-indent: 0; }
 ]]
 
-function SuspectPanel:clueWidget(i, clue, w, h)
+function SuspectPanel:clueWidget(i, clue, w, h, face)
+    face = face or self.f_clue
     self.clue_cache = self.clue_cache or {}
-    local key = i .. ":" .. w .. "x" .. h .. ":" .. clue
+    local key = i .. ":" .. w .. "x" .. h .. ":" .. face.size .. ":" .. clue
     local wd = self.clue_cache[key]
     if not wd then
         local ok, HtmlBoxWidget = pcall(require, "ui/widget/htmlboxwidget")
         if ok then
             wd = HtmlBoxWidget:new{ dimen = Geom:new{ w = w, h = h } }
             local okc = pcall(wd.setContent, wd, "<p>" .. Parse.html(self.puzzle, clue) .. "</p>",
-                CLUE_CSS, math.floor(self.f_clue.size * 1.0))
+                CLUE_CSS, math.floor(face.size * 1.0))
             if not okc then wd = nil end
         end
         if not wd then
-            wd = TextBoxWidget:new{ text = clue, face = self.f_clue, width = w,
+            wd = TextBoxWidget:new{ text = clue, face = face, width = w,
                 height = h, height_overflow_show_ellipsis = true }
         end
         self.clue_cache[key] = wd
@@ -261,6 +332,10 @@ function SuspectPanel:paintTo(bb, x, y)
         local cx = x + col * self.card_w + gap
         local cy = y + self.strip_h + row * self.card_h + gap
         c.w:paintTo(bb, cx, cy)
+        -- woman / man mark in the top left corner
+        local mark = TextWidget:new{ text = c.female and "♀" or "♂", face = self.f_name, bold = true }
+        mark:paintTo(bb, cx + Size.border.thick * 2, cy + Size.border.thick)
+        mark:free()
         -- someone already on the board: fade their card (back to normal when taken off)
         if self.game.state.placed[c.i] and self.game.selected ~= c.i then
             bb:lightenRect(cx, cy, self.card_w - 2 * gap, self.card_h - 2 * gap, 0.6)
@@ -358,7 +433,7 @@ Popup.onTapClose = Popup.close
 Popup.onHoldClose = Popup.close
 Popup.onClose = Popup.close
 
-local M = { SuspectPanel = SuspectPanel }
+local M = { SuspectPanel = SuspectPanel, compactHeight = compactHeight }
 
 local function popupClue(p, clue, w)
     local f = Font:getFace("cfont", 21)

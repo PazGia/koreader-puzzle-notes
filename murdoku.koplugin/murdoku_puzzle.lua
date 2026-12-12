@@ -125,7 +125,7 @@ function Puzzle.parse(data, id, overlay, opts)
             if okO and type(ov) == "table" then esf = ov end
         end
     end
-    if opts and opts.ar_names and esf then
+    if opts and opts.ar_names and (esf or require("murdoku_i18n").es()) then
         require("murdoku_i18n").renameCase(flat, { flat, esf })
     end
     local W, H = int(P.grid_w or flat.grid_w), int(P.grid_h or flat.grid_h)
