@@ -123,15 +123,15 @@ local Board = InputContainer:extend{
 function Board:init()
     local p = self.puzzle
     -- Edge labels read "R1".."Rn" down the side and "C1".."Cn" across the top.
-    local lsz = math.floor(math.min(self.width, self.height) * 0.032)
-    lsz = math.max(lsz, Screen:scaleBySize(11))
+    local lsz = math.floor(math.min(self.width, self.height) * 0.022)
+    lsz = math.max(lsz, Screen:scaleBySize(8))
     -- keep "C16" inside its column on big boards
     local approx = math.min(self.width / (p.w + 0.6), self.height / (p.h + 0.4))
     lsz = math.min(lsz, math.floor(approx * 0.36))
     self.f_label = face("NotoSans-Regular.ttf", lsz)
     local lh = self.f_label.ftsize:getHeightAndAscender()
-    self.label_h = math.floor(lh * 1.15)
-    self.label_w = textWidth(self.f_label, "R" .. p.h) + math.floor(lsz * 0.5)
+    self.label_h = lh
+    self.label_w = textWidth(self.f_label, "R" .. p.h) + math.floor(lsz * 0.35)
     local cell = math.floor(math.min(
         (self.width - self.label_w) / p.w,
         (self.height - self.label_h) / p.h))

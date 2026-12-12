@@ -90,8 +90,10 @@ end
 -- Card heights: the regular minimum, and the compact cards used instead of
 -- paging when everyone doesn't fit.
 local MIN_CARD, COMPACT_CARD, COMPACT_MIN = 72, 58, 30
--- compact cards shorter than this put the name and the clue in one paragraph
-local ONE_LINE_BELOW = 50
+-- with more people than this, compact cards drop the face and use one paragraph
+local FACES_UP_TO = 10
+-- with more than PAGE_ABOVE people, show PAGE_SIZE per page
+local PAGE_ABOVE, PAGE_SIZE = 13, 11
 
 local function columnsFor(width) return width >= Screen:scaleBySize(500) and 2 or 1 end
 
@@ -99,6 +101,7 @@ local function columnsFor(width) return width >= Screen:scaleBySize(500) and 2 o
 -- to show everyone on one page; nil when regular cards already fit.
 local function compactHeight(puzzle, width, height)
     local n, cols = #puzzle.suspects, columnsFor(width)
+    if n > PAGE_ABOVE then n = PAGE_SIZE end
     if n <= math.max(1, math.floor(height / Screen:scaleBySize(MIN_CARD))) * cols then return nil end
     return math.ceil(n / cols) * Screen:scaleBySize(COMPACT_CARD)
 end
@@ -132,6 +135,13 @@ function SuspectPanel:init()
         self.rows = math.max(1, math.min(self.rows, math.floor(avail / min_h)))
         self.per_page = self.rows * self.cols
         self.pages = math.ceil(n / self.per_page)
+    end
+    if n > PAGE_ABOVE then
+        self.strip_h = Screen:scaleBySize(30)
+        avail = self.height - self.strip_h
+        self.per_page = PAGE_SIZE
+        self.rows = math.ceil(PAGE_SIZE / self.cols)
+        self.pages = math.ceil(n / PAGE_SIZE)
     end
     self.card_w = math.floor(self.width / self.cols)
     self.card_h = math.min(math.floor(avail / self.rows), Screen:scaleBySize(self.compact and 80 or 130))
@@ -212,14 +222,18 @@ function SuspectPanel:compactCard(i)
     local inner_h = h - 2 * bw - 2 * pad
     -- room for the ♀/♂ mark in the top left corner
     local mark_w = Screen:scaleBySize(13)
+    local one_line = #self.puzzle.suspects > FACES_UP_TO
     local clue = Puzzle.clueText(s)
     if pos then clue = clue .. string.format(" [R%d\u{00A0}C%d]", pos[1], pos[2]) end
     local row = HorizontalGroup:new{ align = "top", HorizontalSpan:new{ width = mark_w } }
-    if self.card_h < Screen:scaleBySize(ONE_LINE_BELOW) then
+    if one_line then
+        -- one extra space between the ♀/♂ mark and the name
+        row[1].width = mark_w + Screen:scaleBySize(4)
+        mark_w = row[1].width
         local text_w = w - 2 * bw - 2 * pad - mark_w
         local name = s.name
         if name:sub(1, 1):upper() ~= s.letter then name = s.letter .. " · " .. name end
-        table.insert(row, self:clueWidget(i, clue, text_w, inner_h, 12, name .. ": "))
+        table.insert(row, self:clueWidget(i, clue, text_w, inner_h, 13, name .. ": "))
     else
         local fsz = math.max(10, math.min(inner_h, Screen:scaleBySize(34)))
         local text_w = w - 2 * bw - 2 * pad - mark_w - fsz - gap

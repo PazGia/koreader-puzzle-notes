@@ -180,16 +180,24 @@ function Game:buildLayout()
         if not general or #general == 0 then return nil, 0 end
         local text = table.concat(general, " ")
         local box = Cards.generalWidget(p, T("General: "), text, width)
-        return box, box:getSize().h + margin
+        return box, box:getSize().h + Size.padding.small
     end
 
-    local function stacked(box, board_area)
+    -- The board and the general clue sit right against each other: the clue
+    -- goes under the board in portrait and above it in landscape.
+    local function stacked(box, board_area, box_below)
         local group = VerticalGroup:new{ align = "center" }
-        if box then
-            table.insert(group, box)
-            table.insert(group, VerticalSpan:new{ width = margin })
-        end
         table.insert(group, board_area)
+        if box then
+            local gap = VerticalSpan:new{ width = Size.padding.small }
+            if box_below then
+                table.insert(group, gap)
+                table.insert(group, box)
+            else
+                table.insert(group, 1, gap)
+                table.insert(group, 1, box)
+            end
+        end
         return group
     end
 
@@ -214,7 +222,7 @@ function Game:buildLayout()
         content = VerticalGroup:new{
             align = "center",
             VerticalSpan:new{ width = margin },
-            stacked(general_box, CenterContainer:new{ dimen = Geom:new{ w = sw, h = board_h }, self.board }),
+            stacked(general_box, CenterContainer:new{ dimen = Geom:new{ w = sw, h = board_h }, self.board }, true),
             VerticalSpan:new{ width = margin },
             self.panel,
             VerticalSpan:new{ width = margin },
@@ -244,7 +252,9 @@ function Game:buildLayout()
             HorizontalSpan:new{ width = margin },
             VerticalGroup:new{
                 VerticalSpan:new{ width = margin },
-                stacked(general_box, CenterContainer:new{ dimen = Geom:new{ w = left_w, h = board_h }, self.board }),
+                -- with a general clue the board isn't centred, so no gap opens between them
+                stacked(general_box, CenterContainer:new{
+                    dimen = Geom:new{ w = left_w, h = general_box and self.board.dimen.h or board_h }, self.board }),
             },
             HorizontalSpan:new{ width = margin },
             VerticalGroup:new{
