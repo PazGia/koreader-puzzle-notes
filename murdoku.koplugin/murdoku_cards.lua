@@ -90,8 +90,9 @@ end
 -- Card heights: the regular minimum, and the compact cards used instead of
 -- paging when everyone doesn't fit.
 local MIN_CARD, COMPACT_CARD, COMPACT_MIN = 72, 58, 30
--- with more people than this, compact cards drop the face and use one paragraph
-local FACES_UP_TO = 10
+-- from INLINE_FROM people on, compact cards read "Name: clue" in one paragraph;
+-- with more than FACES_UP_TO they also drop the face
+local INLINE_FROM, FACES_UP_TO = 10, 10
 -- with more than PAGE_ABOVE people, show PAGE_SIZE per page
 local PAGE_ABOVE, PAGE_SIZE = 13, 11
 
@@ -226,13 +227,20 @@ function SuspectPanel:compactCard(i)
     local clue = Puzzle.clueText(s)
     if pos then clue = clue .. string.format(" [R%d\u{00A0}C%d]", pos[1], pos[2]) end
     local row = HorizontalGroup:new{ align = "top", HorizontalSpan:new{ width = mark_w } }
+    local n = #self.puzzle.suspects
+    local name = s.name
+    if name:sub(1, 1):upper() ~= s.letter then name = s.letter .. " · " .. name end
     if one_line then
         -- one extra space between the ♀/♂ mark and the name
         row[1].width = mark_w + Screen:scaleBySize(4)
         mark_w = row[1].width
         local text_w = w - 2 * bw - 2 * pad - mark_w
-        local name = s.name
-        if name:sub(1, 1):upper() ~= s.letter then name = s.letter .. " · " .. name end
+        table.insert(row, self:clueWidget(i, clue, text_w, inner_h, 13, name .. ": "))
+    elseif n >= INLINE_FROM then
+        local fsz = math.max(10, math.min(inner_h, Screen:scaleBySize(34)))
+        local text_w = w - 2 * bw - 2 * pad - mark_w - fsz - gap
+        table.insert(row, faceImage(s, fsz))
+        table.insert(row, HorizontalSpan:new{ width = gap })
         table.insert(row, self:clueWidget(i, clue, text_w, inner_h, 13, name .. ": "))
     else
         local fsz = math.max(10, math.min(inner_h, Screen:scaleBySize(34)))
