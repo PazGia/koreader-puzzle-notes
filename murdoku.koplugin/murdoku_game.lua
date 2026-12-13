@@ -39,6 +39,7 @@ local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 local Puzzle = require("murdoku_puzzle")
 local Store = require("murdoku_store")
+local Log = require("murdoku_log")
 local Widgets = require("murdoku_board")
 local Html = require("murdoku_html")
 local Cards = require("murdoku_cards")
@@ -427,6 +428,7 @@ function Game:afterChange()
 end
 
 function Game:onSuspectTap(i)
+    Log.add("toque sospechoso %d", i)
     if self.selected == i then
         self.selected = nil
     else
@@ -526,6 +528,7 @@ function Game:place(i, r, c)
 end
 
 function Game:onCellTap(r, c)
+    Log.add("toque casilla %d,%d", r, c)
     if self.state.solved then return end
     local p = self.puzzle
     if p.cells[r][c].void then return end
@@ -551,6 +554,7 @@ function Game:onCellTap(r, c)
 end
 
 function Game:onCellHold(r, c)
+    Log.add("mantener casilla %d,%d", r, c)
     local p = self.puzzle
     if self.selected and not self.state.solved and not self.tool
             and Puzzle.standable(p, r, c) then
@@ -599,6 +603,7 @@ end
 -- Checking --------------------------------------------------------------------
 
 function Game:check()
+    Log.add("verificar")
     local p = self.puzzle
     if not p.has_solution then
         UIManager:show(InfoMessage:new{ text = T("This case has no solution data, so it can't be checked.") })
@@ -661,6 +666,7 @@ end
 -- Menu ------------------------------------------------------------------------
 
 function Game:showHint()
+    Log.add("pista")
     local p = self.puzzle
     if #p.hints == 0 then
         UIManager:show(InfoMessage:new{ text = T("This case has no hints.") })
@@ -709,6 +715,7 @@ function Game:showQuickTips()
 end
 
 function Game:showMenu()
+    Log.add("menu del caso")
     local p = self.puzzle
     local dialog
     local function close() UIManager:close(dialog) end
@@ -842,6 +849,7 @@ function Game:onClose()
 end
 
 function Game:onSuspend()
+    Log.add("la Kindle se duerme")
     self:save()
     self.paused = true
 end

@@ -17,6 +17,7 @@ local ButtonDialog = require("ui/widget/buttondialog")
 local Dispatcher = require("dispatcher")
 local InfoMessage = require("ui/widget/infomessage")
 local Menu = require("ui/widget/menu")
+local Log = require("murdoku_log")
 local NetworkMgr = require("ui/network/manager")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
@@ -356,9 +357,11 @@ function Murdoku:openCaseList(skip_refresh)
     elseif not self.catalog then
         self:refreshCatalog()
     elseif NetworkMgr:isOnline() then
+        Log.add("buscando casos nuevos")
         local fresh = withMessage(_("Checking for new cases…"), function()
             return Store.fetchCatalog(show_retired)
         end)
+        Log.add("busqueda terminada")
         if fresh then
             self.catalog = fresh
             self:updateMenu()
@@ -724,6 +727,7 @@ function Murdoku:confirmDeleteRandom(entry)
 end
 
 function Murdoku:openCase(entry)
+    Log.add("abrir %s", tostring(entry.id))
     local data = Store.loadCachedPuzzle(entry.id)
     if data then
         return self:startGame(entry, data)
@@ -753,12 +757,14 @@ function Murdoku:startGame(entry, data)
         if not overlay and not Store.overlayKnown(entry.id) then
             local ok, online = pcall(function() return NetworkMgr:isConnected() end)
             if ok and online then
+                Log.add("bajando el texto en castellano")
                 overlay = withMessage(_("Downloading the Spanish text…"), function()
                     return Store.fetchOverlay(entry.id)
                 end)
             end
         end
     end
+    Log.add("leyendo el caso")
     local puzzle, err = Puzzle.parse(data, entry.id, overlay, { ar_names = true, auto_es = _.es() and Store.sourceOf(entry.id) ~= Store.SOURCE_SITE })
     if not puzzle then
         UIManager:show(InfoMessage:new{ text = _("This case can't be played here: ") .. tostring(err) })
@@ -767,12 +773,23 @@ function Murdoku:startGame(entry, data)
     if entry.title and entry.title ~= entry.id then puzzle.title = entry.title end
     if puzzle.title_display then puzzle.title = puzzle.title_display end
     local Game = require("murdoku_game")
-    UIManager:show(Game:new{
+    Log.add("armando la pantalla")
+    local game = Game:new{
         ui = self.ui,
         puzzle = puzzle,
         entry = entry,
-        on_close = function() self:updateMenu() end,
-    })
+        on_close = function()
+            Log.add("cerrando el caso")
+            -- give back the pictures of the case before opening another
+            collectgarbage("collect")
+            collectgarbage("collect")
+            self:updateMenu()
+            Log.add("lista lista")
+        end,
+    }
+    Log.add("mostrando el tablero")
+    UIManager:show(game)
+    UIManager:nextTick(function() Log.add("tablero en pantalla") end)
 end
 
 return Murdoku
