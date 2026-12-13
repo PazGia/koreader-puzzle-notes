@@ -100,6 +100,9 @@ local PAGE_ABOVE, PAGE_SIZE = 12, 12
 local PORTRAIT_PAGE = 10
 -- upright, a card only needs room for a short two or three line clue
 local PORTRAIT_CARD = 62 -- face, name and two lines of clue
+-- five rows (9 or 10 people) are squeezed to the height four rows of 8 take,
+-- so the board stays as big
+local TIGHT_CARD = 50
 local BIG_PAGE = 8
 
 -- pages are used above this many suspects, with this many on each
@@ -129,7 +132,8 @@ local function pagedHeight(puzzle, width)
     if Screen:getWidth() >= Screen:getHeight() or #puzzle.suspects <= 8 then return nil end
     local above, size = pageLimits(#puzzle.suspects)
     local n = #puzzle.suspects > above and size or #puzzle.suspects
-    return math.ceil(n / columnsFor(width)) * Screen:scaleBySize(PORTRAIT_CARD)
+    local rows = math.ceil(n / columnsFor(width))
+    return rows * Screen:scaleBySize(rows > 4 and TIGHT_CARD or PORTRAIT_CARD)
 end
 
 local SuspectPanel = InputContainer:extend{
