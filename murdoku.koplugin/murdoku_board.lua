@@ -37,6 +37,9 @@ local FLOORS = {
     dots    = { bg = 0xEC, ink = 0x9C },
     grid    = { bg = 0xF7, ink = 0xC8 },
     plain   = { bg = 0xE0, ink = nil },
+    -- only for water and grass areas, so they read as what they are
+    waves   = { bg = 0xDD, ink = 0x5A },
+    tufts   = { bg = 0xEE, ink = 0x66 },
 }
 local FLOOR_ORDER = { "checker", "planks", "hatch", "dots", "grid", "plain" }
 -- murdoku.com texture ids -> the closest pattern
@@ -45,7 +48,23 @@ local FLOOR_BY_TEXTURE = {
     [3] = "planks", [7] = "hatch", [10] = "dots", [11] = "dots", [19] = "dots", [12] = "hatch",
     [2] = "grid", [21] = "grid", [22] = "grid",
 }
-local FLOOR_BY_WORD = { tiles = "checker", wood = "planks", grass = "dots", sand = "dots", water = "hatch", cobble = "grid" }
+local FLOOR_BY_WORD = { tiles = "checker", wood = "planks", sand = "dots", cobble = "grid" }
+
+local WATER_NAMES = { "water", "river", "lake", "pond", "pool", "sea", "ocean", "lagoon", "fountain",
+    "agua", "río", "lago", "laguna", "estanque", "pileta", "piscina", "fuente", "mar" }
+local GRASS_NAMES = { "grass", "lawn", "garden", "park", "woods", "forest", "meadow", "yard",
+    "pasto", "césped", "jardín", "parque", "bosque", "prado" }
+
+-- paths are textured like grass on the site, but the clues call them paths
+local PATH_NAMES = { "path", "walkway", "trail", "pasarela", "sendero", "camino" }
+
+local function hasWord(name, words)
+    name = " " .. (name or ""):lower():gsub("[%p%s]+", " ") .. " "
+    for _, w in ipairs(words) do
+        if name:find(" " .. w .. " ", 1, true) then return true end
+    end
+    return false
+end
 
 local function hexColor(hex)
     local r, g, b = hex:match("^#(%x%x)(%x%x)(%x%x)$")
@@ -192,6 +211,17 @@ function Board:computeFloors()
             if self.floor[n] then used[self.floor[n]] = true end
         end
         local room = p.rooms[a]
+        -- water and grass: the site's textures (11/12 are also sand and paths,
+        -- told apart by a bluish colour), or the area's name
+        local red, _g, blue = hexColor(room.color or "")
+        local natural
+        if hasWord(room.name, PATH_NAMES) then natural = nil
+        elseif room.texture == 10 then natural = "tufts"
+        elseif (room.texture == 11 or room.texture == 12) and red and blue > red then natural = "waves"
+        elseif not room.texture or room.texture == 0 then
+            if hasWord(room.name, WATER_NAMES) then natural = "waves"
+            elseif hasWord(room.name, GRASS_NAMES) then natural = "tufts" end
+        end
         local want = FLOOR_BY_TEXTURE[room.texture or -1]
         if not want then
             local painter = Textures.forName(room.name)
@@ -215,7 +245,7 @@ function Board:computeFloors()
         if not pick then
             if want and not used[want] then pick = want else pick = first(used) or "plain" end
         end
-        self.floor[a] = pick
+        self.floor[a] = natural or pick
     end
 
     -- Paint colours per area: greys on e-ink, the site's room colours on colour screens.
@@ -228,7 +258,9 @@ function Board:computeFloors()
         local entry = {}
         if color and rr then
             entry.bg = rgb(rr, gg, bb)
-            if f.ink then entry.ink = rgb(shade(rr, gg, bb, kind_checker and 0.07 or 0.14)) end
+            local strength = kind_checker and 0.07 or 0.14
+            if self.floor[a] == "waves" or self.floor[a] == "tufts" then strength = 0.45 end
+            if f.ink then entry.ink = rgb(shade(rr, gg, bb, strength)) end
             entry.rug = rgb(shade(rr, gg, bb, 0.22))
             entry.rug_edge = rgb(shade(rr, gg, bb, 0.55))
         else
@@ -242,14 +274,16 @@ function Board:computeFloors()
 end
 
 -- Floor pattern for one square, aligned to the grid so it flows across squares.
-function Board:paintFloor(bb, cell, cx, cy, cs, ox, oy)
+-- clip = { x, y, w, h } repaints only that part of the square.
+function Board:paintFloor(bb, cell, cx, cy, cs, ox, oy, clip)
     local pt = self.paint[cell.area]
-    bb:paintRect(cx, cy, cs, cs, pt.bg)
+    clip = clip or { cx, cy, cs, cs }
+    bb:paintRect(clip[1], clip[2], clip[3], clip[4], pt.bg)
     if not (self.game.options.textures and pt.ink) then return end
     local ink, kind = pt.ink, self.floor[cell.area]
     local function rect(x, y, w, h)
-        local x0, y0 = math.max(x, cx), math.max(y, cy)
-        local x1, y1 = math.min(x + w, cx + cs), math.min(y + h, cy + cs)
+        local x0, y0 = math.max(x, clip[1]), math.max(y, clip[2])
+        local x1, y1 = math.min(x + w, clip[1] + clip[3]), math.min(y + h, clip[2] + clip[4])
         if x1 > x0 and y1 > y0 then bb:paintRect(x0, y0, x1 - x0, y1 - y0, ink) end
     end
     local lx, ly = cx - ox, cy - oy -- square position inside the grid
@@ -298,6 +332,29 @@ function Board:paintFloor(bb, cell, cx, cy, cs, ox, oy)
                 rect(x - math.floor(d / 2), cy + math.floor(j * s + s / 2) - math.floor(d / 2), d, d)
             end
         end
+    elseif kind == "waves" then
+        -- rows of "~~~" flowing from square to square
+        local period, amp = cs / 2, cs / 12
+        local t = math.max(2, math.floor(cs / 22))
+        for j = 0, 2 do
+            local y = cy + (j + 0.5) * cs / 3
+            for x = 0, cs - 1 do
+                local phase = ((lx + x) / period + (j % 2) * 0.5) * 2 * math.pi
+                rect(cx + x, math.floor(y + amp * math.sin(phase) - t / 2), 1, t)
+            end
+        end
+    elseif kind == "tufts" then
+        -- little clumps of three blades
+        local len = math.max(5, math.floor(cs * 0.17))
+        local t = math.max(2, math.floor(cs / 30))
+        for _, at in ipairs({ { 0.24, 0.34 }, { 0.72, 0.22 }, { 0.5, 0.64 }, { 0.14, 0.86 }, { 0.84, 0.78 } }) do
+            local x, y = cx + math.floor(at[1] * cs), cy + math.floor(at[2] * cs)
+            rect(x, y - len, t, len)
+            for k = 0, math.floor(len * 0.7) do
+                rect(x - math.floor(k * 0.7) - t, y - k, t, t)
+                rect(x + math.floor(k * 0.7) + t, y - k, t, t)
+            end
+        end
     elseif kind == "grid" then
         local s = cs / 2
         local t = math.max(1, math.floor(cs / 80))
@@ -316,7 +373,7 @@ end
 
 -- Rugs are drawn as one piece spanning their squares (as on the site), so "on a
 -- carpet" is easy to see; the rug icon is no longer needed.
-function Board:paintRug(bb, r, c, cx, cy, cs)
+function Board:paintRug(bb, r, c, cx, cy, cs, ox, oy)
     local p = self.puzzle
     local cell = p.cells[r][c]
     local function same(rr, cc)
@@ -338,6 +395,25 @@ function Board:paintRug(bb, r, c, cx, cy, cs)
     if R > 0 then bb:paintRect(x + w - e, y, e, h, pt.rug_edge); bb:paintRect(x + w - e - inner - 1, y + (T > 0 and e + inner or 0), 1, h - (T > 0 and e + inner or 0) - (B > 0 and e + inner or 0), pt.rug_edge) end
     if T > 0 then bb:paintRect(x, y, w, e, pt.rug_edge); bb:paintRect(x + (L > 0 and e + inner or 0), y + e + inner, w - (L > 0 and e + inner or 0) - (R > 0 and e + inner or 0), 1, pt.rug_edge) end
     if B > 0 then bb:paintRect(x, y + h - e, w, e, pt.rug_edge); bb:paintRect(x + (L > 0 and e + inner or 0), y + h - e - inner - 1, w - (L > 0 and e + inner or 0) - (R > 0 and e + inner or 0), 1, pt.rug_edge) end
+    -- where an L-shaped rug turns, the border has to turn the inner corner too
+    for _, v in ipairs({ -1, 1 }) do
+        for _, u in ipairs({ -1, 1 }) do
+            if same(r + v, c) and same(r, c + u) and not same(r + v, c + u) then
+                -- position and length measured from this corner of the square
+                local function fill(dx, dy, fw, fh, color)
+                    local px = u < 0 and cx + dx or cx + cs - dx - fw
+                    local py = v < 0 and cy + dy or cy + cs - dy - fh
+                    bb:paintRect(px, py, fw, fh, color)
+                end
+                self:paintFloor(bb, cell, cx, cy, cs, ox, oy,
+                    { u < 0 and cx or cx + cs - m, v < 0 and cy or cy + cs - m, m, m })
+                fill(0, m, m + e, e, pt.rug_edge)
+                fill(m, 0, e, m + e, pt.rug_edge)
+                fill(0, m + e + inner, m + e + inner + 1, 1, pt.rug_edge)
+                fill(m + e + inner, 0, 1, m + e + inner + 1, pt.rug_edge)
+            end
+        end
+    end
 end
 
 -- Each area's name is written at its top-left cell, spanning the run of
@@ -489,7 +565,7 @@ function Board:paintTo(bb, x, y)
                     local m = math.max(3, math.floor(cs * 0.07))
                     bb:paintRect(cx + m, cy + m, cs - 2 * m, cs - 2 * m, BLOCKED)
                 elseif cell.carpet then
-                    self:paintRug(bb, r, c, cx, cy, cs)
+                    self:paintRug(bb, r, c, cx, cy, cs, ox, oy)
                 end
                 if hl[k] and not blocked then self:paintHighlight(bb, cx, cy, cs) end
             end

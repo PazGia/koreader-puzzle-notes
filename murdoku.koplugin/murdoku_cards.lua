@@ -499,10 +499,24 @@ end
 local function showGeneral(label, text, at_y)
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     local pad = Size.padding.large
+    local f = Font:getFace("cfont", 18)
+    local px, width = math.floor(f.size), sw - 6 * pad
+    local body
+    local ok, HtmlBoxWidget = pcall(require, "ui/widget/htmlboxwidget")
+    if ok then
+        -- same look as under the board: only the label in bold
+        local wd = HtmlBoxWidget:new{ dimen = Geom:new{ w = width, h = sh } }
+        if pcall(wd.setContent, wd, "<p><b>" .. label .. "</b>" .. htmlEscape(text) .. "</p>", CLUE_CSS, px) then
+            local used = wd:getSinglePageHeight()
+            if used then
+                wd.dimen.h = math.min(sh - 4 * pad, used + math.floor(px * 0.15))
+                body = wd
+            end
+        end
+    end
     local content = FrameContainer:new{
         bordersize = Size.border.thick * 2, padding = pad, margin = 0, background = C.COLOR_WHITE,
-        TextBoxWidget:new{ text = label .. text, face = Font:getFace("cfont", 18),
-            width = sw - 6 * pad },
+        body or TextBoxWidget:new{ text = label .. text, face = f, width = width },
     }
     local sz = content:getSize()
     UIManager:show(Popup:new{ content = content, pos_x = math.floor((sw - sz.w) / 2),
@@ -510,8 +524,7 @@ local function showGeneral(label, text, at_y)
 end
 
 --- General clues next to the board: plain text, only the label in bold, at
--- most three lines (two with the screen
---- turned). A longer one is cut with "…" and a tap shows all of it.
+--- most two lines. A longer one is cut with "…" and a tap shows all of it.
 function M.generalWidget(p, label, text, width)
     local f = Font:getFace("cfont", 13)
     local px = math.floor(f.size)
@@ -526,7 +539,7 @@ function M.generalWidget(p, label, text, width)
         return layout("<p><b>" .. label .. "</b>" .. htmlEscape(str) .. "</p>")
     end
     local probe, two -- height of the most lines it may take
-    local lines = Screen:getWidth() > Screen:getHeight() and 2 or 3
+    local lines = 2
     if ok then probe, two = layout("<p><b>Ág</b>" .. string.rep("<br/>Ág", lines - 1) .. "</p>") end
     if probe then
         probe:free()
