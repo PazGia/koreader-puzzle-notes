@@ -199,11 +199,30 @@ function Board:init()
     }
 end
 
+-- In the lively style each kind of animal takes turns looking left and right.
+local ANIMALS = { [26] = true, [47] = true, [52] = true, [53] = true, [55] = true }
+local function mirroredAnimals(p)
+    local seen, mirror = {}, {}
+    local function visit(obj, r, c)
+        seen[obj] = (seen[obj] or 0) + 1
+        if seen[obj] % 2 == 0 then mirror[r .. "," .. c] = true end
+    end
+    for r = 1, p.h do
+        for c = 1, p.w do
+            local obj = p.cells[r][c].obj
+            if ANIMALS[obj] then visit(obj, r, c) end
+        end
+    end
+    for _, b in ipairs(p.big or {}) do visit(b.obj, b.r, b.c) end
+    return mirror
+end
+
 -- Greedy colouring so neighbouring areas get different floors: the pattern the
 -- site uses for that room when it is free, else the first one no neighbour has.
 function Board:computeFloors()
     local p = self.puzzle
     self.vivo = VIVO_CASES[p.title_en] or false
+    self.mirror = self.vivo and mirroredAnimals(p) or {}
     local neighbours = {}
     for r = 1, p.h do
         for c = 1, p.w do
@@ -570,14 +589,16 @@ end
 
 local ICON_DIR = (debug.getinfo(1, "S").source:match("^@(.*)/[^/]*$") or ".") .. "/icons/"
 
-function Board:icon(id, white, size)
+function Board:icon(id, white, size, mirror)
     self.icons = self.icons or {}
-    local key = id .. (white and "w" or "b") .. size
+    local key = id .. (white and "w" or "b") .. size .. (mirror and "m" or "")
     local w = self.icons[key]
     if w == nil then
         local fn = ICON_DIR .. (white and "w/" or "") .. id .. ".svg"
         if self.vivo and lfs.attributes(ICON_DIR .. "vivo/" .. id .. ".svg", "mode") == "file" then
             fn = ICON_DIR .. "vivo/" .. id .. ".svg"
+            local other = ICON_DIR .. "vivo/" .. id .. "_m.svg"
+            if mirror and lfs.attributes(other, "mode") == "file" then fn = other end
         end
         if lfs.attributes(fn, "mode") == "file" then
             local ImageWidget = require("ui/widget/imagewidget")
@@ -590,11 +611,11 @@ function Board:icon(id, white, size)
     return w
 end
 
-function Board:paintObject(bb, id, obj, blocked, cx, cy, cs, marked)
+function Board:paintObject(bb, id, obj, blocked, cx, cy, cs, marked, mirror)
     local pad = math.max(2, math.floor(cs * 0.08))
     local size = math.floor(cs * (blocked and 0.72 or 0.62))
     if self.vivo then size = math.floor(cs * (blocked and 0.96 or 0.9)) end
-    local img = self:icon(id, blocked, size)
+    local img = self:icon(id, blocked, size, mirror)
     if img then
         local ix = math.floor(cx + (cs - size) / 2)
         local iy = math.floor(cy + (cs - size) / 2 + ((blocked or self.vivo) and 0 or cs * 0.06))
@@ -691,7 +712,7 @@ function Board:paintTo(bb, x, y)
             -- object
             if obj and not big and not cell.void and not (who and not blocked)
                     and not (self.vivo and cell.obj == 4) then
-                self:paintObject(bb, cell.obj, obj, blocked, cx, cy, cs, state.marks[k] and true)
+                self:paintObject(bb, cell.obj, obj, blocked, cx, cy, cs, state.marks[k] and true, self.mirror[k])
             end
 
             -- player marks
@@ -757,7 +778,7 @@ function Board:paintTo(bb, x, y)
             local m = math.max(3, math.floor(cs * 0.07))
             bb:paintRect(x + m, y + m, 2 * cs - 2 * m, 2 * cs - 2 * m, BLOCKED)
         end
-        self:paintObject(bb, b.obj, Puzzle.objectInfo(b.obj), true, x, y, 2 * cs)
+        self:paintObject(bb, b.obj, Puzzle.objectInfo(b.obj), true, x, y, 2 * cs, nil, self.mirror[b.r .. "," .. b.c])
     end
 
     -- grid lines: thin inside areas, thick between areas
