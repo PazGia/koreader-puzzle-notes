@@ -309,6 +309,7 @@ function Murdoku:leaveRotation()
 end
 
 function Murdoku:openCaseList(skip_refresh)
+    Log.report()
     self:enterRotation()
     local show_retired = Store.getOption("show_retired", false)
     self.catalog = Store.cachedCatalog(show_retired)
