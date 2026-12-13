@@ -184,8 +184,9 @@ function Board:init()
     self.f_letter = face("NotoSans-Bold.ttf", cell * 0.62)
     self.f_object = face("NotoSans-Regular.ttf", math.max(10, cell * 0.2))
     self.f_object_small = face("NotoSans-Regular.ttf", math.max(9, cell * 0.15))
-    self.f_room = face("NotoSans-Bold.ttf", math.max(10, cell * 0.2))
-    self.f_room_small = face("NotoSans-Bold.ttf", math.max(9, cell * 0.155))
+    -- on the big maps the squares are small: keep the area names readable
+    self.f_room = face("NotoSans-Bold.ttf", math.max(10, cell * 0.2, math.min(cell * 0.3, 17)))
+    self.f_room_small = face("NotoSans-Bold.ttf", math.max(9, cell * 0.155, math.min(cell * 0.24, 14)))
     self.f_note = face("NotoSans-Bold.ttf", math.max(9, cell * 0.21))
 
     self:computeFloors()
