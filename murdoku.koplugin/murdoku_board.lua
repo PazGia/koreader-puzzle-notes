@@ -72,6 +72,19 @@ local function hexColor(hex)
     return tonumber(r, 16), tonumber(g, 16), tonumber(b, 16)
 end
 
+-- Water and grass, so they read as what they are: the site's textures (11/12
+-- are also sand and paths, told apart by a bluish colour), or the area's name.
+local function naturalFloor(room)
+    local red, _g, blue = hexColor(room.color or "")
+    if hasWord(room.name, PATH_NAMES) then return nil end
+    if room.texture == 10 then return "tufts" end
+    if (room.texture == 11 or room.texture == 12) and red and blue > red then return "waves" end
+    if not room.texture or room.texture == 0 then
+        if hasWord(room.name, WATER_NAMES) then return "waves" end
+        if hasWord(room.name, GRASS_NAMES) then return "tufts" end
+    end
+end
+
 -- Mix an RGB triple towards black (k > 0) or white (k < 0).
 local function shade(r, g, b, k)
     local t = k > 0 and 0 or 255
@@ -211,17 +224,7 @@ function Board:computeFloors()
             if self.floor[n] then used[self.floor[n]] = true end
         end
         local room = p.rooms[a]
-        -- water and grass: the site's textures (11/12 are also sand and paths,
-        -- told apart by a bluish colour), or the area's name
-        local red, _g, blue = hexColor(room.color or "")
-        local natural
-        if hasWord(room.name, PATH_NAMES) then natural = nil
-        elseif room.texture == 10 then natural = "tufts"
-        elseif (room.texture == 11 or room.texture == 12) and red and blue > red then natural = "waves"
-        elseif not room.texture or room.texture == 0 then
-            if hasWord(room.name, WATER_NAMES) then natural = "waves"
-            elseif hasWord(room.name, GRASS_NAMES) then natural = "tufts" end
-        end
+        local natural = naturalFloor(room)
         local want = FLOOR_BY_TEXTURE[room.texture or -1]
         if not want then
             local painter = Textures.forName(room.name)
@@ -271,16 +274,33 @@ function Board:computeFloors()
         end
         self.paint[a] = entry
     end
+
+    -- Patches of water or grass inside an area (the site's sub-rooms).
+    self.patch = {}
+    for code, sub in pairs(p.subrooms or {}) do
+        local natural = naturalFloor(sub)
+        if natural and natural ~= self.floor[sub.main] then
+            local key, f = "sub" .. code, FLOORS[natural]
+            local entry = { bg = C.Color8(f.bg), ink = C.Color8(f.ink) }
+            local rr, gg, bb = hexColor(sub.color or "")
+            if color and rr then
+                entry.bg = rgb(rr, gg, bb)
+                entry.ink = rgb(shade(rr, gg, bb, natural == "tufts" and 0.45 or 0.14))
+            end
+            self.floor[key], self.paint[key], self.patch[code] = natural, entry, key
+        end
+    end
 end
 
 -- Floor pattern for one square, aligned to the grid so it flows across squares.
 -- clip = { x, y, w, h } repaints only that part of the square.
 function Board:paintFloor(bb, cell, cx, cy, cs, ox, oy, clip)
-    local pt = self.paint[cell.area]
+    local key = self.patch[cell.room] or cell.area
+    local pt = self.paint[key]
     clip = clip or { cx, cy, cs, cs }
     bb:paintRect(clip[1], clip[2], clip[3], clip[4], pt.bg)
     if not (self.game.options.textures and pt.ink) then return end
-    local ink, kind = pt.ink, self.floor[cell.area]
+    local ink, kind = pt.ink, self.floor[key]
     local function rect(x, y, w, h)
         local x0, y0 = math.max(x, clip[1]), math.max(y, clip[2])
         local x1, y1 = math.min(x + w, clip[1] + clip[3]), math.min(y + h, clip[2] + clip[4])

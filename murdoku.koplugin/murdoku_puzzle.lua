@@ -199,13 +199,28 @@ function Puzzle.parse(data, id, overlay, opts)
             table.insert(p.rooms[area].cells, { r, c })
         end
     end
+    -- Floor look of a room code. Older cases keep it as floor_type_k plus a
+    -- 0xBBGGRR number for the colour, instead of room_texture_k / "#rrggbb".
+    local function floorLook(code)
+        local color = trim(flat["room_color_" .. code])
+        if not color:match("^#%x%x%x%x%x%x$") then
+            local n = int(flat["room_color_0_" .. code])
+            color = n and n >= 0 and string.format("#%02x%02x%02x",
+                n % 256, math.floor(n / 256) % 256, math.floor(n / 65536) % 256) or nil
+        end
+        return int(flat["room_texture_" .. code]) or int(flat["floor_type_" .. code]), color
+    end
+    -- sub-rooms have their own floor (a pond inside an enclosure, say)
+    p.subrooms = {}
+    for code, main in pairs(subroom_of) do
+        local texture, color = floorLook(code)
+        p.subrooms[code] = { texture = texture, color = color, main = main }
+    end
     for code, room in pairs(p.rooms) do
         local name = trim(flat["room_name_" .. code])
         room.name = name ~= "" and name or ("Area " .. code)
         -- Floor look from the site, so the board can echo murdoku.com's rooms.
-        local color = trim(flat["room_color_" .. code])
-        if color:match("^#%x%x%x%x%x%x$") then room.color = color end
-        room.texture = int(flat["room_texture_" .. code])
+        room.texture, room.color = floorLook(code)
         if esf then
             local label = trim(esf["room_name_" .. code])
             if label ~= "" then room.label = label end
