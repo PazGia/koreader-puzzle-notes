@@ -722,8 +722,13 @@ function Toolbar:paintTo(bb, x, y)
             bb:paintBorder(bx, y + gap, w, h, frame, enabled and C.COLOR_BLACK or C.COLOR_GRAY_9)
         end
         if it.text then
-            local t = TextWidget:new{ text = it.text(), face = Font:getFace("cfont", 15), bold = true }
-            local ts = t:getSize()
+            local t, ts
+            for size = 15, 8, -1 do
+                if t then t:free() end
+                t = TextWidget:new{ text = it.text(), face = Font:getFace("cfont", size), bold = true }
+                ts = t:getSize()
+                if ts.w <= w - 4 * Size.border.thick - 2 then break end
+            end
             t:paintTo(bb, math.floor(bx + (w - ts.w) / 2), math.floor(y + gap + (h - ts.h) / 2))
             t:free()
         else

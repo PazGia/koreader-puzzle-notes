@@ -92,8 +92,7 @@ end
 local function CARD_GAP() return math.max(1, math.floor(Size.padding.small / 2)) end
 local MIN_CARD, COMPACT_CARD, COMPACT_MIN = 72, 58, 30
 -- from INLINE_FROM people on, compact cards read "Name: clue" in one paragraph;
--- with more than FACES_UP_TO they also drop the face
-local INLINE_FROM, FACES_UP_TO = 10, 10
+local INLINE_FROM = 10
 -- with more than PAGE_ABOVE people, show PAGE_SIZE per page
 local PAGE_ABOVE, PAGE_SIZE = 12, 12
 -- held upright the cards go on pages sooner, which leaves room for the board
@@ -244,7 +243,6 @@ function SuspectPanel:compactCard(i)
     -- held upright every card is face, name and clue below; turned, the
     -- column is wide and short, so many suspects get "Name: clue"
     local upright = Screen:getWidth() < Screen:getHeight()
-    local one_line = not upright and #self.puzzle.suspects > FACES_UP_TO
     local clue = Puzzle.clueText(s)
     if pos then clue = clue .. string.format(" [R%d\u{00A0}C%d]", pos[1], pos[2]) end
     local row = HorizontalGroup:new{ align = "top", HorizontalSpan:new{ width = mark_w } }
@@ -253,35 +251,29 @@ function SuspectPanel:compactCard(i)
         return CenterContainer:new{ dimen = Geom:new{ w = width, h = inner_h }, widget }
     end
     local fsz = math.max(10, math.min(inner_h, Screen:scaleBySize(34)))
-    if one_line then
-        -- one extra space between the ♀/♂ mark and the name
-        row[1].width = mark_w + Screen:scaleBySize(4)
-        local text_w = w - 2 * bw - 2 * pad - row[1].width
+    local text_w = w - 2 * bw - 2 * pad - mark_w - fsz - gap
+    -- the face a bit higher and further left, by the woman / man mark
+    local nudge = upright and Screen:scaleBySize(2) or 0
+    row[1].width = mark_w - nudge
+    text_w = text_w + nudge
+    local rise = math.min(Screen:scaleBySize(6), inner_h - fsz)
+    table.insert(row, VerticalGroup:new{
+        VerticalSpan:new{ width = math.max(0, math.floor((inner_h - fsz - rise) / 2)) },
+        faceImage(s, fsz),
+    })
+    table.insert(row, HorizontalSpan:new{ width = gap })
+    if n >= INLINE_FROM and not upright then
         table.insert(row, centred(text_w, self:clueWidget(i, clue, text_w, inner_h, 13, true)))
     else
-        local text_w = w - 2 * bw - 2 * pad - mark_w - fsz - gap
-        -- the face a bit higher and further left, by the woman / man mark
-        row[1].width = mark_w - Screen:scaleBySize(2)
-        text_w = text_w + Screen:scaleBySize(2)
-        local rise = math.min(Screen:scaleBySize(6), inner_h - fsz)
-        table.insert(row, VerticalGroup:new{
-            VerticalSpan:new{ width = math.max(0, math.floor((inner_h - fsz - rise) / 2)) },
-            faceImage(s, fsz),
-        })
-        table.insert(row, HorizontalSpan:new{ width = gap })
-        if n >= INLINE_FROM and not upright then
-            table.insert(row, centred(text_w, self:clueWidget(i, clue, text_w, inner_h, 13, true)))
+        local head = nameBadge(s, self.f_badge, pos ~= nil, text_w)
+        local body = self:clueWidget(i, clue, text_w, inner_h - head:getSize().h, 13)
+        if (body.text_size or 13) < 11 then
+            -- a long clue would get tiny under the name: run it after the name
+            body = self:clueWidget(i, clue, text_w, inner_h, 13, true)
         else
-            local head = nameBadge(s, self.f_badge, pos ~= nil, text_w)
-            local body = self:clueWidget(i, clue, text_w, inner_h - head:getSize().h, 13)
-            if (body.text_size or 13) < 11 then
-                -- a long clue would get tiny under the name: run it after the name
-                body = self:clueWidget(i, clue, text_w, inner_h, 13, true)
-            else
-                body = VerticalGroup:new{ align = "left", head, body }
-            end
-            table.insert(row, centred(text_w, body))
+            body = VerticalGroup:new{ align = "left", head, body }
         end
+        table.insert(row, centred(text_w, body))
     end
     return FrameContainer:new{
         width = w, height = h, bordersize = bw, padding = pad, margin = 0,

@@ -190,7 +190,7 @@ function Game:buildLayout()
         if not general or #general == 0 then return nil, 0 end
         local text = table.concat(general, " ")
         local box = Cards.generalWidget(p, T("General: "), text, width)
-        return box, box:getSize().h + (self.landscape and Size.padding.small or Size.padding.large)
+        return box, box:getSize().h + Size.padding.large
     end
 
     -- The board and the general clue sit right against each other: the clue
@@ -247,7 +247,7 @@ function Game:buildLayout()
             self.button_table,
         }
     else
-        -- Landscape: general clue above the board; cards and toolbar on the right.
+        -- Landscape: general clue under the board; cards and toolbar on the right.
         local panel_min = math.max(math.floor(sw * 0.32), Screen:scaleBySize(240))
         if Cards.compactHeight(p, panel_min, body_h - Screen:scaleBySize(40) - margin) then
             panel_min = math.max(math.floor(sw * 0.38), panel_min)
@@ -268,7 +268,7 @@ function Game:buildLayout()
             VerticalGroup:new{
                 VerticalSpan:new{ width = margin },
                 stacked(general_box, CenterContainer:new{
-                    dimen = Geom:new{ w = left_w, h = general_box and self.board.dimen.h or board_h }, self.board }),
+                    dimen = Geom:new{ w = left_w, h = general_box and self.board.dimen.h or board_h }, self.board }, true),
             },
             HorizontalSpan:new{ width = margin },
             VerticalGroup:new{
