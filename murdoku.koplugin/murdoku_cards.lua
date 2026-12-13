@@ -99,10 +99,14 @@ local PAGE_ABOVE, PAGE_SIZE = 13, 11
 local PORTRAIT_PAGE = 10
 -- upright, a card only needs room for a short two or three line clue
 local PORTRAIT_CARD = 52
+local BIG_CASE, BIG_PAGE = 13, 8
 
 -- pages are used above this many suspects, with this many on each
-local function pageLimits()
-    if Screen:getWidth() < Screen:getHeight() then return PORTRAIT_PAGE, PORTRAIT_PAGE end
+local function pageLimits(n)
+    if Screen:getWidth() < Screen:getHeight() then
+        -- on the biggest boards the map comes first: a row of cards less
+        return PORTRAIT_PAGE, n >= BIG_CASE and BIG_PAGE or PORTRAIT_PAGE
+    end
     return PAGE_ABOVE, PAGE_SIZE
 end
 
@@ -113,7 +117,7 @@ local function columnsFor(width) return width >= Screen:scaleBySize(500) and 2 o
 -- to show everyone on one page; nil when regular cards already fit.
 local function compactHeight(puzzle, width, height)
     local n, cols = #puzzle.suspects, columnsFor(width)
-    local above, size = pageLimits()
+    local above, size = pageLimits(n)
     if n > above then n = size end
     if n <= math.max(1, math.floor(height / Screen:scaleBySize(MIN_CARD))) * cols then return nil end
     return math.ceil(n / cols) * Screen:scaleBySize(COMPACT_CARD)
@@ -122,7 +126,8 @@ end
 --- Height the panel wants when it is paged upright (nil otherwise).
 local function pagedHeight(puzzle, width)
     if Screen:getWidth() >= Screen:getHeight() or #puzzle.suspects <= 8 then return nil end
-    local n = math.min(#puzzle.suspects, PORTRAIT_PAGE)
+    local _, size = pageLimits(#puzzle.suspects)
+    local n = math.min(#puzzle.suspects, size)
     return math.ceil(n / columnsFor(width)) * Screen:scaleBySize(PORTRAIT_CARD)
 end
 
@@ -156,7 +161,7 @@ function SuspectPanel:init()
         self.per_page = self.rows * self.cols
         self.pages = math.ceil(n / self.per_page)
     end
-    local above, size = pageLimits()
+    local above, size = pageLimits(n)
     if n > above then
         -- the arrows may live next to the board instead of above the cards
         self.strip_h = self.no_strip and 0 or Screen:scaleBySize(30)
@@ -500,7 +505,7 @@ end
 --- General clues next to the board: plain text, only the label in bold, at
 -- most two lines. A longer one is cut with "…" and a tap shows all of it.
 function M.generalWidget(p, label, text, width)
-    local f = Font:getFace("cfont", 15)
+    local f = Font:getFace("cfont", 13)
     local px = math.floor(f.size)
     local ok, HtmlBoxWidget = pcall(require, "ui/widget/htmlboxwidget")
     local css = CLUE_CSS .. "body { text-align: center; }"
@@ -572,7 +577,7 @@ function Pager:onTapPager(_, ges)
 end
 
 --- True when the suspects don't fit on one page.
-local function isPaged(puzzle) return #puzzle.suspects > (pageLimits()) end
+local function isPaged(puzzle) return #puzzle.suspects > (pageLimits(#puzzle.suspects)) end
 
 M.Pager, M.isPaged = Pager, isPaged
 
