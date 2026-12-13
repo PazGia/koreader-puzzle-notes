@@ -569,6 +569,13 @@ function Board:paintTo(bb, x, y)
     local conflicts = g.conflicts or {}
     local wrong = g.wrong_cells or {}
 
+    local in_big = {}
+    for _, b in ipairs(p.big or {}) do
+        for dr = 0, 1 do
+            for dc = 0, 1 do in_big[(b.r + dr) .. "," .. (b.c + dc)] = true end
+        end
+    end
+
     for r = 1, p.h do
         for c = 1, p.w do
             local cell = p.cells[r][c]
@@ -581,11 +588,13 @@ function Board:paintTo(bb, x, y)
             -- tile inset in it, so the room still reads around obstacles
             local obj = Puzzle.objectInfo(cell.obj)
             local blocked = not cell.void and not standable
+            local big = in_big[k] -- drawn once, after the grid
             if cell.void then
                 bb:paintRect(cx, cy, cs, cs, C.COLOR_GRAY_2)
             else
                 self:paintFloor(bb, cell, cx, cy, cs, ox, oy)
-                if blocked then
+                if big then -- nothing under it but the floor
+                elseif blocked then
                     local m = math.max(3, math.floor(cs * 0.07))
                     bb:paintRect(cx + m, cy + m, cs - 2 * m, cs - 2 * m, BLOCKED)
                 elseif cell.carpet then
@@ -595,7 +604,7 @@ function Board:paintTo(bb, x, y)
             end
 
             -- object
-            if obj and not cell.void and not (who and not blocked) then
+            if obj and not big and not cell.void and not (who and not blocked) then
                 self:paintObject(bb, cell.obj, obj, blocked, cx, cy, cs, state.marks[k] and true)
             end
 
@@ -681,6 +690,14 @@ function Board:paintTo(bb, x, y)
             end
         end
     end
+    -- one tile and one picture over all four squares, hiding the grid inside
+    for _, b in ipairs(p.big or {}) do
+        local x, y = ox + (b.c - 1) * cs, oy + (b.r - 1) * cs
+        local m = math.max(3, math.floor(cs * 0.07))
+        bb:paintRect(x + m, y + m, 2 * cs - 2 * m, 2 * cs - 2 * m, BLOCKED)
+        self:paintObject(bb, b.obj, Puzzle.objectInfo(b.obj), true, x, y, 2 * cs)
+    end
+
     -- windows / doors: draw a white gap with a thin line across thick walls
     for key, kind in pairs(p.windows_h) do
         local r, c = key:match("(%d+),(%d+)")

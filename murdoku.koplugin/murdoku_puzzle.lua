@@ -177,6 +177,16 @@ function Puzzle.parse(data, id, overlay, opts)
             objs[r][c] = int(flat[key("room_objects", r - 1, c - 1)]) or 0
         end
     end
+    -- big animals are one picture over their four squares, not one per square
+    p.big = {}
+    for r = 1, H - 1 do
+        for c = 1, W - 1 do
+            local g = objs[r][c]
+            if BIG2X2[g] and objs[r][c + 1] == 0 and objs[r + 1][c] == 0 and objs[r + 1][c + 1] == 0 then
+                table.insert(p.big, { r = r, c = c, obj = g })
+            end
+        end
+    end
     Puzzle.expandFootprints(objs, H, W)
 
     for r = 1, H do
