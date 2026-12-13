@@ -38,7 +38,7 @@ local FLOORS = {
     grid    = { bg = 0xF7, ink = 0xC8 },
     plain   = { bg = 0xE0, ink = nil },
     -- only for water and grass areas, so they read as what they are
-    waves   = { bg = 0xDD, ink = 0x5A },
+    waves   = { bg = 0xEE, ink = 0xCC },
     tufts   = { bg = 0xEE, ink = 0x66 },
 }
 local FLOOR_ORDER = { "checker", "planks", "hatch", "dots", "grid", "plain" }
@@ -259,7 +259,7 @@ function Board:computeFloors()
         if color and rr then
             entry.bg = rgb(rr, gg, bb)
             local strength = kind_checker and 0.07 or 0.14
-            if self.floor[a] == "waves" or self.floor[a] == "tufts" then strength = 0.45 end
+            if self.floor[a] == "tufts" then strength = 0.45 end
             if f.ink then entry.ink = rgb(shade(rr, gg, bb, strength)) end
             entry.rug = rgb(shade(rr, gg, bb, 0.22))
             entry.rug_edge = rgb(shade(rr, gg, bb, 0.55))
@@ -333,14 +333,18 @@ function Board:paintFloor(bb, cell, cx, cy, cs, ox, oy, clip)
             end
         end
     elseif kind == "waves" then
-        -- rows of "~~~" flowing from square to square
-        local period, amp = cs / 2, cs / 12
-        local t = math.max(2, math.floor(cs / 22))
-        for j = 0, 2 do
-            local y = cy + (j + 0.5) * cs / 3
-            for x = 0, cs - 1 do
-                local phase = ((lx + x) / period + (j % 2) * 0.5) * 2 * math.pi
-                rect(cx + x, math.floor(y + amp * math.sin(phase) - t / 2), 1, t)
+        -- soft, broken, wavy slanted streaks, like the site's water
+        local gap = cs / 3.5
+        local t = math.max(3, math.floor(cs / 16))
+        local amp, period = cs / 18, cs / 2.6
+        for y = 0, cs - 1 do
+            local gy = ly + y
+            local shift = gy * 0.8 + amp * math.sin(gy / period * 2 * math.pi)
+            for k = math.floor((lx + shift - t) / gap), math.ceil((lx + cs + shift) / gap) do
+                -- each streak has its breaks at a different height
+                if (gy + (k % 5) * cs * 0.23) % (cs * 0.75) < cs * 0.5 then
+                    rect(cx + math.floor(k * gap - shift - lx), cy + y, t, 1)
+                end
             end
         end
     elseif kind == "tufts" then
