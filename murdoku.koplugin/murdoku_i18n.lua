@@ -30,6 +30,13 @@ end
 
 function I.es() return I.lang() == "es" end
 
+-- The site's Spanish is from Spain: here a car is an "auto".
+function I.ar(text)
+    return (text:gsub("%f[%a]([Cc])oche(s?)%f[%A]", function(c, s)
+        return (c == "C" and "Auto" or "auto") .. s
+    end))
+end
+
 -- letter before a row number: "F" de fila, "R" for row
 function I.rowLetter() return I.es() and "F" or "R" end
 

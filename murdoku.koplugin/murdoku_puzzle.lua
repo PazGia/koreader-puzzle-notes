@@ -12,6 +12,7 @@ Two on-disk formats exist:
 This module has no KOReader dependencies so it can be unit tested with plain LuaJIT.
 --]]
 
+local I18n = require("murdoku_i18n")
 local OBJECTS = require("murdoku_objects")
 
 local Puzzle = {}
@@ -117,13 +118,9 @@ function Puzzle.parse(data, id, overlay, opts)
     local P = data.PROPERTIES or {}
     local flat = flatten(data)
     local esf = type(overlay) == "table" and flatten(overlay) or nil
-    -- The site's Spanish is from Spain: here a car is an "auto".
+    -- local wording (see I18n.ar)
     for k, v in pairs(esf or {}) do
-        if type(v) == "string" then
-            esf[k] = v:gsub("%f[%a]([Cc])oche(s?)%f[%A]", function(c, s)
-                return (c == "C" and "Auto" or "auto") .. s
-            end)
-        end
+        if type(v) == "string" then esf[k] = I18n.ar(v) end
     end
     if esf and next(esf) == nil then esf = nil end
     if opts and opts.auto_es and not esf then

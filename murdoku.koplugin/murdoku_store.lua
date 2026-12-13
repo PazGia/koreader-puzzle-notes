@@ -143,7 +143,7 @@ local function normaliseCatalog(raw, show_retired)
             table.insert(out, {
                 id = e.id,
                 source = Store.SOURCE_SITE,
-                title = (I18n.es() and type(e.title_es_) == "string" and e.title_es_ ~= "" and e.title_es_)
+                title = (I18n.es() and type(e.title_es_) == "string" and e.title_es_ ~= "" and I18n.ar(e.title_es_))
                     or e.title_en_ or e.id,
                 difficulty = diff,
                 difficulty_rank = DIFFICULTY_ORDER[diff] or 9,
