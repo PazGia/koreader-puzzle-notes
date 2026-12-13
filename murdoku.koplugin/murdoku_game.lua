@@ -134,6 +134,9 @@ function Game:buildLayout()
         title_h_padding = level and math.max(Size.padding.large,
             level:getSize().w + 2 * Size.padding.large - Screen:scaleBySize(34)) or nil,
         title_shrink_font_to_fit = true,
+        title_face = Font:getFace("cfont", 18),
+        title_top_padding = Screen:scaleBySize(6),
+        bottom_v_padding = Screen:scaleBySize(6),
         with_bottom_line = true,
         close_callback = function() self:onClose() end,
     }
@@ -155,11 +158,12 @@ function Game:buildLayout()
     end
     local body_h = sh - self.title_bar:getHeight() - margin
 
+    local paged = Cards.isPaged(p)
     local function makeToolbar(width)
         local function toolActive(t) return function() return self.tool == t end end
-        return Widgets.Toolbar:new{
+        local bar = {
             width = width,
-            height = Screen:scaleBySize(46),
+            height = Screen:scaleBySize(40),
             items = {
                 { id = "mark", icon = "x", label = T("X: each tap crosses a square out (or back in)."),
                   active = toolActive("mark"), callback = function() self:setTool("mark") end },
@@ -172,6 +176,12 @@ function Game:buildLayout()
                 { id = "menu", icon = "menu", label = T("Menu"), callback = function() self:showMenu() end },
             },
         }
+        if paged then -- the page button: always in the same place
+            table.insert(bar.items, 1, { id = "page", label = T("Next page"),
+                text = function() return string.format("%d/%d ›", self.panel.page, self.panel.pages) end,
+                callback = function() self.panel:turn(1) end })
+        end
+        return Widgets.Toolbar:new(bar)
     end
 
     -- General clues (only some cases have them) get a box above the board.
@@ -203,32 +213,19 @@ function Game:buildLayout()
     end
 
     local content
-    local paged = Cards.isPaged(p)
-    local pager = paged and Cards.Pager:new{ game = self }
-    local pager_w = pager and pager.dimen.w + Size.padding.default or 0
-    -- the general clue and the page button share one row under the board
-    local function underRow(box, width)
-        local row = HorizontalGroup:new{ align = "center",
-            CenterContainer:new{ dimen = Geom:new{ w = width - pager_w, h = math.max(box:getSize().h, pager and pager.dimen.h or 0) }, box } }
-        if pager then
-            table.insert(row, HorizontalSpan:new{ width = Size.padding.default })
-            table.insert(row, pager)
-        end
-        return row
-    end
     if not self.landscape then
+        -- Portrait: board, general clue under it, suspect cards, toolbar.
         local w = sw - 2 * margin
         self.button_table = makeToolbar(w)
         local tb_h = self.button_table:getSize().h
-        local general_box, general_h = generalBox(w - pager_w)
-        local row = general_box and underRow(general_box, w)
-        if row then general_h = row:getSize().h + Size.padding.large end
+        local general_box, general_h = generalBox(w)
         local room = body_h - tb_h - general_h
         local below = general_box and Size.padding.small or margin
         local gaps = 2 * margin + below
         local board_max = math.floor(room * 0.6)
         local wanted = Cards.pagedHeight(p, w)
         if wanted then
+            -- the board takes all the cards don't need
             board_max = math.max(math.floor(room * 0.48), room - wanted - gaps)
         else
             local need = Cards.compactHeight(p, w, room - board_max - gaps)
@@ -236,52 +233,42 @@ function Game:buildLayout()
                 board_max = math.min(board_max, math.max(math.floor(room * 0.48), room - need - gaps))
             end
         end
-        -- without a general clue the button sits beside the board
-        local beside = pager and not general_box
-        self.board = Widgets.Board:new{ puzzle = p, game = self,
-            width = beside and w - 2 * pager_w or w, height = board_max }
+        self.board = Widgets.Board:new{ puzzle = p, game = self, width = w, height = board_max }
         local board_h = self.board.dimen.h
         local panel_h = room - board_h - gaps
-        self.panel = Cards.SuspectPanel:new{ puzzle = p, game = self, width = w, height = panel_h, no_strip = true }
-        local area = CenterContainer:new{ dimen = Geom:new{ w = sw, h = board_h }, self.board }
-        if beside then
-            area = OverlapGroup:new{ dimen = Geom:new{ w = sw, h = board_h }, area, pager }
-            pager.overlap_offset = { sw - margin - pager.dimen.w, board_h - pager.dimen.h }
-        end
+        self.panel = Cards.SuspectPanel:new{ puzzle = p, game = self, width = w, height = panel_h }
         content = VerticalGroup:new{
             align = "center",
             VerticalSpan:new{ width = margin },
-            stacked(row, area, true),
+            stacked(general_box, CenterContainer:new{ dimen = Geom:new{ w = sw, h = board_h }, self.board }, true),
             VerticalSpan:new{ width = below },
             self.panel,
             VerticalSpan:new{ width = margin },
             self.button_table,
         }
     else
+        -- Landscape: general clue above the board; cards and toolbar on the right.
         local panel_min = math.max(math.floor(sw * 0.32), Screen:scaleBySize(240))
-        if Cards.compactHeight(p, panel_min, body_h - Screen:scaleBySize(46) - margin) then
+        if Cards.compactHeight(p, panel_min, body_h - Screen:scaleBySize(40) - margin) then
             panel_min = math.max(math.floor(sw * 0.38), panel_min)
         end
-        local row_w = math.min(sw - panel_min - 3 * margin, body_h - margin - Screen:scaleBySize(40))
-        local general_box, general_h = generalBox(row_w - pager_w)
-        local row = general_box and underRow(general_box, row_w)
-        if row then general_h = row:getSize().h + Size.padding.large end
+        local general_box, general_h = generalBox(math.min(sw - panel_min - 3 * margin,
+            body_h - margin - Screen:scaleBySize(40)))
         local board_h = body_h - margin - general_h
         self.board = Widgets.Board:new{ puzzle = p, game = self,
             width = sw - panel_min - 3 * margin, height = board_h }
-        local left_w = math.max(self.board.dimen.w, row and row:getSize().w or 0)
+        local left_w = math.max(self.board.dimen.w, general_box and general_box:getSize().w or 0)
         local panel_w = sw - left_w - 3 * margin
         self.button_table = makeToolbar(panel_w)
         local panel_h = body_h - self.button_table:getSize().h - 2 * margin
-        self.panel = Cards.SuspectPanel:new{ puzzle = p, game = self, width = panel_w, height = panel_h,
-            no_strip = row ~= nil }
+        self.panel = Cards.SuspectPanel:new{ puzzle = p, game = self, width = panel_w, height = panel_h }
         content = HorizontalGroup:new{
             align = "top",
             HorizontalSpan:new{ width = margin },
             VerticalGroup:new{
                 VerticalSpan:new{ width = margin },
-                stacked(row, CenterContainer:new{
-                    dimen = Geom:new{ w = left_w, h = row and self.board.dimen.h or board_h }, self.board }, true),
+                stacked(general_box, CenterContainer:new{
+                    dimen = Geom:new{ w = left_w, h = general_box and self.board.dimen.h or board_h }, self.board }),
             },
             HorizontalSpan:new{ width = margin },
             VerticalGroup:new{

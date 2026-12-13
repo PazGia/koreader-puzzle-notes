@@ -9,6 +9,7 @@ crisp on e-ink.
 local Blitbuffer = require("ffi/blitbuffer")
 local Device = require("device")
 local Font = require("ui/font")
+local TextWidget = require("ui/widget/textwidget")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
@@ -690,10 +691,12 @@ function Toolbar:init()
     local isz = math.floor(self.height * 0.56)
     self.isz = isz
     for _, it in ipairs(self.items) do
+        if not it.text then
         it.img = ImageWidget:new{ file = PLUGIN_DIR .. "/toolbar/" .. it.icon .. ".svg",
             width = isz, height = isz, alpha = true, is_icon = true }
         it.img_w = ImageWidget:new{ file = PLUGIN_DIR .. "/toolbar/" .. it.icon .. "-w.svg",
             width = isz, height = isz, alpha = true, is_icon = true }
+        end
     end
     local range = function() return self.dimen end
     self.ges_events = {
@@ -716,8 +719,15 @@ function Toolbar:paintTo(bb, x, y)
         else
             bb:paintBorder(bx, y + gap, w, h, Size.border.thin, enabled and C.COLOR_BLACK or C.COLOR_GRAY_9)
         end
-        local img = active and it.img_w or it.img
-        img:paintTo(bb, math.floor(bx + (w - self.isz) / 2), math.floor(y + gap + (h - self.isz) / 2))
+        if it.text then
+            local t = TextWidget:new{ text = it.text(), face = Font:getFace("cfont", 15), bold = true }
+            local ts = t:getSize()
+            t:paintTo(bb, math.floor(bx + (w - ts.w) / 2), math.floor(y + gap + (h - ts.h) / 2))
+            t:free()
+        else
+            local img = active and it.img_w or it.img
+            img:paintTo(bb, math.floor(bx + (w - self.isz) / 2), math.floor(y + gap + (h - self.isz) / 2))
+        end
         if not enabled then
             -- grey it out with a light veil
             bb:lightenRect(bx + 2, y + gap + 2, w - 4, h - 4, 0.6)

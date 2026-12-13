@@ -99,6 +99,7 @@ local ES = {
     ["Eraser: each tap clears a square."] = "Goma: cada toque borra una casilla.",
     ["Undo"] = "Deshacer",
     ["Hint"] = "Pista",
+    ["Next page"] = "Página siguiente",
     ["Check"] = "Comprobar",
     ["Menu"] = "Menú",
     ["Case closed"] = "Caso cerrado",

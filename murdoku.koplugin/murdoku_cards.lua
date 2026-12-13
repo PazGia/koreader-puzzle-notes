@@ -89,17 +89,18 @@ end
 
 -- Card heights: the regular minimum, and the compact cards used instead of
 -- paging when everyone doesn't fit.
+local function CARD_GAP() return math.max(1, math.floor(Size.padding.small / 2)) end
 local MIN_CARD, COMPACT_CARD, COMPACT_MIN = 72, 58, 30
 -- from INLINE_FROM people on, compact cards read "Name: clue" in one paragraph;
 -- with more than FACES_UP_TO they also drop the face
 local INLINE_FROM, FACES_UP_TO = 10, 10
 -- with more than PAGE_ABOVE people, show PAGE_SIZE per page
-local PAGE_ABOVE, PAGE_SIZE = 13, 11
+local PAGE_ABOVE, PAGE_SIZE = 12, 12
 -- held upright the cards go on pages sooner, which leaves room for the board
 local PORTRAIT_PAGE = 10
 -- upright, a card only needs room for a short two or three line clue
-local PORTRAIT_CARD = 52
-local BIG_CASE, BIG_PAGE = 13, 8
+local PORTRAIT_CARD = 49
+local BIG_CASE, BIG_PAGE = 13, 10
 
 -- pages are used above this many suspects, with this many on each
 local function pageLimits(n)
@@ -154,18 +155,8 @@ function SuspectPanel:init()
     self.rows = math.min(self.rows, math.ceil(n / self.cols))
     self.per_page = self.rows * self.cols
     self.pages = math.ceil(n / self.per_page)
-    if self.pages > 1 then -- leave room for the page arrows
-        self.strip_h = Screen:scaleBySize(30)
-        avail = self.height - self.strip_h
-        self.rows = math.max(1, math.min(self.rows, math.floor(avail / min_h)))
-        self.per_page = self.rows * self.cols
-        self.pages = math.ceil(n / self.per_page)
-    end
     local above, size = pageLimits(n)
     if n > above then
-        -- the arrows may live next to the board instead of above the cards
-        self.strip_h = self.no_strip and 0 or Screen:scaleBySize(30)
-        avail = self.height - self.strip_h
         self.per_page = size
         self.rows = math.ceil(size / self.cols)
         self.pages = math.ceil(n / size)
@@ -192,7 +183,7 @@ end
 
 function SuspectPanel:build()
     local p, g = self.puzzle, self.game
-    local gap = Size.padding.small
+    local gap = CARD_GAP()
     self.cards = {}
     local first = (self.page - 1) * self.per_page + 1
     for i = first, math.min(#p.suspects, first + self.per_page - 1) do
@@ -242,7 +233,7 @@ end
 function SuspectPanel:compactCard(i)
     local g = self.game
     local s = self.puzzle.suspects[i]
-    local gap = Size.padding.small
+    local gap = CARD_GAP()
     local pos = g.state.placed[i]
     local bw = Size.border.thin
     local w, h = self.card_w - 2 * gap, self.card_h - 2 * gap
@@ -362,17 +353,7 @@ end
 function SuspectPanel:paintTo(bb, x, y)
     self.dimen.x, self.dimen.y = x, y
     bb:paintRect(x, y, self.dimen.w, self.dimen.h, C.COLOR_WHITE)
-    local gap = Size.padding.small
-    if self.pages > 1 and self.strip_h > 0 then -- pager on the right, above the cards
-        local pager_w = Screen:scaleBySize(90)
-        local t = TextWidget:new{ text = string.format("‹ %d/%d ›", self.page, self.pages),
-            face = self.f_name, bold = true }
-        local ts = t:getSize()
-        bb:paintBorder(x + self.width - pager_w + gap, y + gap, pager_w - 2 * gap, self.strip_h - 2 * gap,
-            Size.border.thin, C.COLOR_BLACK)
-        t:paintTo(bb, math.floor(x + self.width - pager_w / 2 - ts.w / 2), math.floor(y + (self.strip_h - ts.h) / 2))
-        t:free()
-    end
+    local gap = CARD_GAP()
     self.rects = {}
     for k, c in ipairs(self.cards) do
         local col = (k - 1) % self.cols
@@ -409,17 +390,13 @@ function SuspectPanel:turn(delta)
     end
     self.page = pg
     self:build()
-    UIManager:setDirty(self.game, function() return "ui", self.dimen end)
+    self.game:refresh()
 end
 
 function SuspectPanel:onTapPanel(_, ges)
     local i = self:hit(ges.pos)
     if i then
         self.game:onSuspectTap(i)
-    elseif self.pages > 1 and ges.pos.y < self.dimen.y + self.strip_h
-            and ges.pos.x > self.dimen.x + self.width - Screen:scaleBySize(90) then
-        local mid = self.dimen.x + self.width - Screen:scaleBySize(45)
-        self:turn(ges.pos.x < mid and -1 or 1)
     end
     return true
 end
@@ -503,7 +480,7 @@ local function showGeneral(label, text, at_y)
 end
 
 --- General clues next to the board: plain text, only the label in bold, at
--- most two lines. A longer one is cut with "…" and a tap shows all of it.
+-- most three lines. A longer one is cut with "…" and a tap shows all of it.
 function M.generalWidget(p, label, text, width)
     local f = Font:getFace("cfont", 13)
     local px = math.floor(f.size)
@@ -517,8 +494,8 @@ function M.generalWidget(p, label, text, width)
     local function clueLayout(str)
         return layout("<p><b>" .. label .. "</b>" .. htmlEscape(str) .. "</p>")
     end
-    local probe, two
-    if ok then probe, two = layout("<p><b>Ág</b><br/>Ág</p>") end
+    local probe, two -- height of the most lines it may take (three)
+    if ok then probe, two = layout("<p><b>Ág</b><br/>Ág<br/>Ág</p>") end
     if probe then
         probe:free()
         two = two + 2
@@ -554,32 +531,10 @@ function M.generalWidget(p, label, text, width)
     return TextBoxWidget:new{ text = label .. text, face = f, width = width, alignment = "center" }
 end
 
--- Small "‹ 1/2 ›" button, placed by the board.
-local Pager = InputContainer:extend{ game = nil }
-function Pager:init()
-    self.dimen = Geom:new{ x = 0, y = 0, w = Screen:scaleBySize(56), h = Screen:scaleBySize(28) }
-    self.face = Font:getFace("cfont", 13)
-    self.ges_events = { TapPager = { GestureRange:new{ ges = "tap", range = function() return self.dimen end } } }
-end
-function Pager:getSize() return self.dimen end
-function Pager:paintTo(bb, x, y)
-    self.dimen.x, self.dimen.y = x, y
-    local panel = self.game.panel
-    bb:paintBorder(x, y, self.dimen.w, self.dimen.h, Size.border.thin, C.COLOR_BLACK)
-    local t = TextWidget:new{ text = string.format("‹ %d/%d ›", panel.page, panel.pages), face = self.face, bold = true }
-    local ts = t:getSize()
-    t:paintTo(bb, x + math.floor((self.dimen.w - ts.w) / 2), y + math.floor((self.dimen.h - ts.h) / 2))
-    t:free()
-end
-function Pager:onTapPager(_, ges)
-    self.game.panel:turn(ges.pos.x < self.dimen.x + self.dimen.w / 2 and -1 or 1)
-    return true
-end
-
 --- True when the suspects don't fit on one page.
 local function isPaged(puzzle) return #puzzle.suspects > (pageLimits(#puzzle.suspects)) end
 
-M.Pager, M.isPaged = Pager, isPaged
+M.isPaged = isPaged
 
 local function popupClue(p, clue, w)
     local f = Font:getFace("cfont", 21)
