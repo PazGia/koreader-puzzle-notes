@@ -860,6 +860,11 @@ function Game:onResume()
 end
 
 function Game:onCloseWidget()
+    -- the rendered clues hold memory outside Lua: give it back right away
+    for _, widget in pairs(self.panel and self.panel.clue_cache or {}) do
+        if widget.free then pcall(widget.free, widget) end
+    end
+    if self.panel then self.panel.clue_cache = nil end
     UIManager:setDirty(nil, "full")
 end
 

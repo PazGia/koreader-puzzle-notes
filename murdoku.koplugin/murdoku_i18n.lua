@@ -3,7 +3,7 @@ Spanish for the plugin (the text murdoku.com shows at /play/?lang=es).
 
   local T = require("murdoku_i18n")
   T("Undo")            -> "Deshacer" when the language is Spanish
-  T.lang()             -> "es" or "en"
+  T.lang()             -> "es" (the game is Spanish only)
   T.object("Chair")    -> "Silla"
 
 Case texts (clues, room names, hints, titles) come from the site's own Spanish
@@ -12,21 +12,8 @@ files; this module only covers the plugin's buttons, messages and help.
 
 local I = {}
 
-local current
-function I.lang()
-    if not current then
-        local ok, Store = pcall(require, "murdoku_store")
-        current = ok and Store.getOption("language", "es") or "es"
-        if current ~= "en" then current = "es" end
-    end
-    return current
-end
-
-function I.setLang(lang)
-    current = lang == "en" and "en" or "es"
-    local ok, Store = pcall(require, "murdoku_store")
-    if ok then Store.setOption("language", current) end
-end
+-- The game is in Spanish only.
+function I.lang() return "es" end
 
 function I.es() return I.lang() == "es" end
 

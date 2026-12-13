@@ -464,21 +464,7 @@ function Murdoku:showListMenu()
     for i, so in ipairs(SORTS) do
         table.insert(sort_rows[i <= 3 and 1 or 2], choice(_(so.label), f.sort == so.id, "sort", so.id))
     end
-    local function language(label, lang)
-        return {
-            text = (_.lang() == lang and "● " or "") .. label,
-            callback = function()
-                UIManager:close(dialog)
-                _.setLang(lang)
-                self.catalog = Store.cachedCatalog(show_retired) or self.catalog
-                self:updateMenu()
-                self:showListMenu()
-            end,
-        }
-    end
     local buttons = {
-        { { text = _("Language"), enabled = false } },
-        { language("Español", "es"), language("English", "en") },
         { { text = _("Rotate screen"), callback = function()
             UIManager:close(dialog)
             self:rotate()
