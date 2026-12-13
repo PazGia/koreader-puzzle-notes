@@ -203,68 +203,85 @@ function Game:buildLayout()
     end
 
     local content
+    local paged = Cards.isPaged(p)
+    local pager = paged and Cards.Pager:new{ game = self }
+    local pager_w = pager and pager.dimen.w + Size.padding.default or 0
+    -- the general clue and the page button share one row under the board
+    local function underRow(box, width)
+        local row = HorizontalGroup:new{ align = "center",
+            CenterContainer:new{ dimen = Geom:new{ w = width - pager_w, h = math.max(box:getSize().h, pager and pager.dimen.h or 0) }, box } }
+        if pager then
+            table.insert(row, HorizontalSpan:new{ width = Size.padding.default })
+            table.insert(row, pager)
+        end
+        return row
+    end
     if not self.landscape then
-        -- Portrait: board on top, suspect cards and the toolbar underneath.
         local w = sw - 2 * margin
         self.button_table = makeToolbar(w)
         local tb_h = self.button_table:getSize().h
-        local general_box, general_h = generalBox(w)
+        local general_box, general_h = generalBox(w - pager_w)
+        local row = general_box and underRow(general_box, w)
+        if row then general_h = row:getSize().h + Size.padding.large end
         local room = body_h - tb_h - general_h
-        -- under a general clue the cards follow closely
         local below = general_box and Size.padding.small or margin
         local gaps = 2 * margin + below
         local board_max = math.floor(room * 0.6)
-        local paged = Cards.pagedHeight(p, w)
-        if paged then
-            -- the cards are on pages: the board takes all they don't need
-            board_max = math.max(math.floor(room * 0.48), room - paged - gaps)
+        local wanted = Cards.pagedHeight(p, w)
+        if wanted then
+            board_max = math.max(math.floor(room * 0.48), room - wanted - gaps)
         else
-            -- many suspects: a somewhat smaller board keeps them all on one page
             local need = Cards.compactHeight(p, w, room - board_max - gaps)
             if need then
                 board_max = math.min(board_max, math.max(math.floor(room * 0.48), room - need - gaps))
             end
         end
-        self.board = Widgets.Board:new{ puzzle = p, game = self, width = w, height = board_max }
+        -- without a general clue the button sits beside the board
+        local beside = pager and not general_box
+        self.board = Widgets.Board:new{ puzzle = p, game = self,
+            width = beside and w - 2 * pager_w or w, height = board_max }
         local board_h = self.board.dimen.h
         local panel_h = room - board_h - gaps
-        self.panel = Cards.SuspectPanel:new{ puzzle = p, game = self, width = w, height = panel_h }
+        self.panel = Cards.SuspectPanel:new{ puzzle = p, game = self, width = w, height = panel_h, no_strip = true }
+        local area = CenterContainer:new{ dimen = Geom:new{ w = sw, h = board_h }, self.board }
+        if beside then
+            area = OverlapGroup:new{ dimen = Geom:new{ w = sw, h = board_h }, area, pager }
+            pager.overlap_offset = { sw - margin - pager.dimen.w, board_h - pager.dimen.h }
+        end
         content = VerticalGroup:new{
             align = "center",
             VerticalSpan:new{ width = margin },
-            stacked(general_box, CenterContainer:new{ dimen = Geom:new{ w = sw, h = board_h }, self.board }, true),
+            stacked(row, area, true),
             VerticalSpan:new{ width = below },
             self.panel,
             VerticalSpan:new{ width = margin },
             self.button_table,
         }
     else
-        -- Landscape: board on the left; cards and the toolbar on the right.
         local panel_min = math.max(math.floor(sw * 0.32), Screen:scaleBySize(240))
         if Cards.compactHeight(p, panel_min, body_h - Screen:scaleBySize(46) - margin) then
             panel_min = math.max(math.floor(sw * 0.38), panel_min)
         end
-        local general_box, general_h = generalBox(math.min(sw - panel_min - 3 * margin,
-            body_h - margin - Screen:scaleBySize(40)))
+        local row_w = math.min(sw - panel_min - 3 * margin, body_h - margin - Screen:scaleBySize(40))
+        local general_box, general_h = generalBox(row_w - pager_w)
+        local row = general_box and underRow(general_box, row_w)
+        if row then general_h = row:getSize().h + Size.padding.large end
         local board_h = body_h - margin - general_h
-        self.board = Widgets.Board:new{
-            puzzle = p, game = self,
-            width = sw - panel_min - 3 * margin,
-            height = board_h,
-        }
-        local left_w = math.max(self.board.dimen.w, general_box and general_box:getSize().w or 0)
+        self.board = Widgets.Board:new{ puzzle = p, game = self,
+            width = sw - panel_min - 3 * margin, height = board_h }
+        local left_w = math.max(self.board.dimen.w, row and row:getSize().w or 0)
         local panel_w = sw - left_w - 3 * margin
         self.button_table = makeToolbar(panel_w)
         local panel_h = body_h - self.button_table:getSize().h - 2 * margin
-        self.panel = Cards.SuspectPanel:new{ puzzle = p, game = self, width = panel_w, height = panel_h }
+        self.panel = Cards.SuspectPanel:new{ puzzle = p, game = self, width = panel_w, height = panel_h,
+            no_strip = row ~= nil }
         content = HorizontalGroup:new{
             align = "top",
             HorizontalSpan:new{ width = margin },
             VerticalGroup:new{
                 VerticalSpan:new{ width = margin },
-                -- with a general clue the board isn't centred, so no gap opens between them
-                stacked(general_box, CenterContainer:new{
-                    dimen = Geom:new{ w = left_w, h = general_box and self.board.dimen.h or board_h }, self.board }),
+                stacked(row, CenterContainer:new{
+                    dimen = Geom:new{ w = left_w, h = row and self.board.dimen.h or board_h }, self.board }, true),
             },
             HorizontalSpan:new{ width = margin },
             VerticalGroup:new{

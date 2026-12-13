@@ -96,7 +96,9 @@ local INLINE_FROM, FACES_UP_TO = 10, 10
 -- with more than PAGE_ABOVE people, show PAGE_SIZE per page
 local PAGE_ABOVE, PAGE_SIZE = 13, 11
 -- held upright the cards go on pages sooner, which leaves room for the board
-local PORTRAIT_PAGE = 8
+local PORTRAIT_PAGE = 10
+-- upright, a card only needs room for a short two or three line clue
+local PORTRAIT_CARD = 52
 
 -- pages are used above this many suspects, with this many on each
 local function pageLimits()
@@ -119,8 +121,9 @@ end
 
 --- Height the panel wants when it is paged upright (nil otherwise).
 local function pagedHeight(puzzle, width)
-    if Screen:getWidth() >= Screen:getHeight() or #puzzle.suspects <= PORTRAIT_PAGE then return nil end
-    return Screen:scaleBySize(30) + math.ceil(PORTRAIT_PAGE / columnsFor(width)) * Screen:scaleBySize(COMPACT_CARD)
+    if Screen:getWidth() >= Screen:getHeight() or #puzzle.suspects <= 8 then return nil end
+    local n = math.min(#puzzle.suspects, PORTRAIT_PAGE)
+    return math.ceil(n / columnsFor(width)) * Screen:scaleBySize(PORTRAIT_CARD)
 end
 
 local SuspectPanel = InputContainer:extend{
@@ -155,7 +158,8 @@ function SuspectPanel:init()
     end
     local above, size = pageLimits()
     if n > above then
-        self.strip_h = Screen:scaleBySize(30)
+        -- the arrows may live next to the board instead of above the cards
+        self.strip_h = self.no_strip and 0 or Screen:scaleBySize(30)
         avail = self.height - self.strip_h
         self.per_page = size
         self.rows = math.ceil(size / self.cols)
@@ -259,7 +263,7 @@ function SuspectPanel:compactCard(i)
         local text_w = w - 2 * bw - 2 * pad - mark_w - fsz - gap
         table.insert(row, centred(fsz, faceImage(s, fsz)))
         table.insert(row, HorizontalSpan:new{ width = gap })
-        if n >= INLINE_FROM then
+        if n >= INLINE_FROM or (n > 8 and Screen:getWidth() < Screen:getHeight()) then
             table.insert(row, centred(text_w, self:clueWidget(i, clue, text_w, inner_h, 13, true)))
         else
             local head = nameBadge(s, self.f_badge, pos ~= nil, text_w)
@@ -354,7 +358,7 @@ function SuspectPanel:paintTo(bb, x, y)
     self.dimen.x, self.dimen.y = x, y
     bb:paintRect(x, y, self.dimen.w, self.dimen.h, C.COLOR_WHITE)
     local gap = Size.padding.small
-    if self.pages > 1 then -- pager on the right, above the cards
+    if self.pages > 1 and self.strip_h > 0 then -- pager on the right, above the cards
         local pager_w = Screen:scaleBySize(90)
         local t = TextWidget:new{ text = string.format("‹ %d/%d ›", self.page, self.pages),
             face = self.f_name, bold = true }
@@ -544,6 +548,33 @@ function M.generalWidget(p, label, text, width)
     end
     return TextBoxWidget:new{ text = label .. text, face = f, width = width, alignment = "center" }
 end
+
+-- Small "‹ 1/2 ›" button, placed by the board.
+local Pager = InputContainer:extend{ game = nil }
+function Pager:init()
+    self.dimen = Geom:new{ x = 0, y = 0, w = Screen:scaleBySize(56), h = Screen:scaleBySize(28) }
+    self.face = Font:getFace("cfont", 13)
+    self.ges_events = { TapPager = { GestureRange:new{ ges = "tap", range = function() return self.dimen end } } }
+end
+function Pager:getSize() return self.dimen end
+function Pager:paintTo(bb, x, y)
+    self.dimen.x, self.dimen.y = x, y
+    local panel = self.game.panel
+    bb:paintBorder(x, y, self.dimen.w, self.dimen.h, Size.border.thin, C.COLOR_BLACK)
+    local t = TextWidget:new{ text = string.format("‹ %d/%d ›", panel.page, panel.pages), face = self.face, bold = true }
+    local ts = t:getSize()
+    t:paintTo(bb, x + math.floor((self.dimen.w - ts.w) / 2), y + math.floor((self.dimen.h - ts.h) / 2))
+    t:free()
+end
+function Pager:onTapPager(_, ges)
+    self.game.panel:turn(ges.pos.x < self.dimen.x + self.dimen.w / 2 and -1 or 1)
+    return true
+end
+
+--- True when the suspects don't fit on one page.
+local function isPaged(puzzle) return #puzzle.suspects > (pageLimits()) end
+
+M.Pager, M.isPaged = Pager, isPaged
 
 local function popupClue(p, clue, w)
     local f = Font:getFace("cfont", 21)
