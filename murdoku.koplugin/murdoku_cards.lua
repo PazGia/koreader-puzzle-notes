@@ -193,7 +193,8 @@ function SuspectPanel:build()
         local text_w = w - 2 * bw - 2 * pad - col_w - Size.padding.default
         local clue = Puzzle.clueText(s)
         if pos then clue = clue .. string.format(" [R%d\u{00A0}C%d]", pos[1], pos[2]) end
-        local body = self:clueWidget(i, clue, text_w, inner_h)
+        local body = CenterContainer:new{ dimen = Geom:new{ w = text_w, h = inner_h },
+            self:clueWidget(i, clue, text_w, inner_h) }
         local card = FrameContainer:new{
             width = w, height = h, bordersize = bw, padding = pad, margin = 0,
             color = selected and C.COLOR_BLACK or C.COLOR_DARK_GRAY,
@@ -228,30 +229,32 @@ function SuspectPanel:compactCard(i)
     if pos then clue = clue .. string.format(" [R%d\u{00A0}C%d]", pos[1], pos[2]) end
     local row = HorizontalGroup:new{ align = "top", HorizontalSpan:new{ width = mark_w } }
     local n = #self.puzzle.suspects
-    local name = s.name
-    if name:sub(1, 1):upper() ~= s.letter then name = s.letter .. " · " .. name end
+    local function centred(width, widget)
+        return CenterContainer:new{ dimen = Geom:new{ w = width, h = inner_h }, widget }
+    end
+    local fsz = math.max(10, math.min(inner_h, Screen:scaleBySize(34)))
     if one_line then
         -- one extra space between the ♀/♂ mark and the name
         row[1].width = mark_w + Screen:scaleBySize(4)
-        mark_w = row[1].width
-        local text_w = w - 2 * bw - 2 * pad - mark_w
-        table.insert(row, self:clueWidget(i, clue, text_w, inner_h, 13, name .. ": "))
-    elseif n >= INLINE_FROM then
-        local fsz = math.max(10, math.min(inner_h, Screen:scaleBySize(34)))
-        local text_w = w - 2 * bw - 2 * pad - mark_w - fsz - gap
-        table.insert(row, faceImage(s, fsz))
-        table.insert(row, HorizontalSpan:new{ width = gap })
-        table.insert(row, self:clueWidget(i, clue, text_w, inner_h, 13, name .. ": "))
+        local text_w = w - 2 * bw - 2 * pad - row[1].width
+        table.insert(row, centred(text_w, self:clueWidget(i, clue, text_w, inner_h, 13, true)))
     else
-        local fsz = math.max(10, math.min(inner_h, Screen:scaleBySize(34)))
         local text_w = w - 2 * bw - 2 * pad - mark_w - fsz - gap
-        local head = nameBadge(s, self.f_badge, pos ~= nil, text_w)
-        table.insert(row, faceImage(s, fsz))
+        table.insert(row, centred(fsz, faceImage(s, fsz)))
         table.insert(row, HorizontalSpan:new{ width = gap })
-        table.insert(row, VerticalGroup:new{ align = "left",
-            head,
-            self:clueWidget(i, clue, text_w, inner_h - head:getSize().h, 13),
-        })
+        if n >= INLINE_FROM then
+            table.insert(row, centred(text_w, self:clueWidget(i, clue, text_w, inner_h, 13, true)))
+        else
+            local head = nameBadge(s, self.f_badge, pos ~= nil, text_w)
+            local body = self:clueWidget(i, clue, text_w, inner_h - head:getSize().h, 13)
+            if (body.text_size or 13) < 11 then
+                -- a long clue would get tiny under the name: run it after the name
+                body = self:clueWidget(i, clue, text_w, inner_h, 13, true)
+            else
+                body = VerticalGroup:new{ align = "left", head, body }
+            end
+            table.insert(row, centred(text_w, body))
+        end
     end
     return FrameContainer:new{
         width = w, height = h, bordersize = bw, padding = pad, margin = 0,
@@ -284,27 +287,47 @@ body { margin: 0; padding: 0; line-height: 1.15; text-align: left; font-family: 
 p { margin: 0; text-indent: 0; orphans: 1; widows: 1; }
 ]]
 
--- The clue at the largest size (up to max_size) at which all of it fits.
--- `name`, if given, starts the paragraph in bold.
-function SuspectPanel:clueWidget(i, clue, w, h, max_size, name)
+-- The clue at the largest size (up to max_size) at which all of it fits in
+-- w x h; the widget is only as tall as its text, so it can be centred.
+-- With `named`, the paragraph starts with the suspect's name (boxed initial).
+function SuspectPanel:clueWidget(i, clue, w, h, max_size, named)
     max_size = max_size or 14
+    local s = self.puzzle.suspects[i]
+    local placed = self.game.state.placed[i] ~= nil
     self.clue_cache = self.clue_cache or {}
-    local key = table.concat({ i, w, h, max_size, name or "", clue }, ":")
+    local key = table.concat({ i, w, h, max_size, named and tostring(placed) or "", clue }, ":")
     local wd = self.clue_cache[key]
     if wd then return wd end
     local ok, HtmlBoxWidget = pcall(require, "ui/widget/htmlboxwidget")
     if ok then
-        local body = "<p>" .. (name and ("<b>" .. name .. "</b>") or "") .. Parse.html(self.puzzle, clue) .. "</p>"
         for size = max_size, 7, -1 do
-            local box = HtmlBoxWidget:new{ dimen = Geom:new{ w = w, h = h } }
-            if not pcall(box.setContent, box, body, CLUE_CSS, math.floor(Font:getFace("cfont", size).size)) then break end
-            if (box.page_count or 1) <= 1 or size == 7 then wd = box break end
+            local face = Font:getFace("cfont", size)
+            local px = math.floor(face.size)
+            local open = "<p>"
+            if named then
+                -- "Name: clue", with the initial boxed like on the other cards
+                local name, initial = s.name, s.name:sub(1, 1)
+                local rest = name:sub(2)
+                if initial:upper() ~= s.letter then initial, rest = s.letter, " " .. name end
+                open = string.format('<p><b><span style="background-color: %s; color: %s">&#8201;%s&#8201;</span>%s:</b> ',
+                    placed and "#cccccc" or "#000000", placed and "#000000" or "#ffffff", initial, rest)
+            end
+            -- lay it out on a tall page first, to measure the real height
+            local box = HtmlBoxWidget:new{ dimen = Geom:new{ w = w, h = h * 4 + px * 8 } }
+            if not pcall(box.setContent, box, open .. Parse.html(self.puzzle, clue) .. "</p>", CLUE_CSS, px) then break end
+            local used = box:getSinglePageHeight() or (h + 1)
+            if used <= h or size == 7 then
+                box.dimen.h = math.min(h, used + math.floor(px * 0.12))
+                wd = box
+                wd.text_size = size
+                break
+            end
             box:free()
         end
     end
     if not wd then
-        wd = TextBoxWidget:new{ text = (name or "") .. clue, face = Font:getFace("cfont", 10), width = w,
-            height = h, height_overflow_show_ellipsis = true }
+        wd = TextBoxWidget:new{ text = (named and (s.name .. ": ") or "") .. clue, face = Font:getFace("cfont", 10),
+            width = w, height = h, height_overflow_show_ellipsis = true }
     end
     self.clue_cache[key] = wd
     return wd
