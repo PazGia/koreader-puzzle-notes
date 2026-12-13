@@ -787,7 +787,10 @@ function Board:paintTo(bb, x, y)
             local m = math.max(3, math.floor(cs * 0.07))
             bb:paintRect(x + m, y + m, 2 * cs - 2 * m, 2 * cs - 2 * m, BLOCKED)
         end
-        self:paintObject(bb, b.obj, Puzzle.objectInfo(b.obj), true, x, y, 2 * cs, nil, self.mirror[b.r .. "," .. b.c])
+        -- a touch over its four squares, like on the site; the walls go on top
+            local over = self.vivo and math.floor(cs * 0.1) or 0
+            self:paintObject(bb, b.obj, Puzzle.objectInfo(b.obj), true, x - over, y - over, 2 * (cs + over), nil,
+                self.mirror[b.r .. "," .. b.c])
     end
 
     -- grid lines: thin inside areas, thick between areas
