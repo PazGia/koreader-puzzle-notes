@@ -39,7 +39,7 @@ local FLOORS = {
     plain   = { bg = 0xE0, ink = nil },
     -- only for water and grass areas, so they read as what they are
     waves   = { bg = 0xEE, ink = 0xCC },
-    tufts   = { bg = 0xEE, ink = 0x66 },
+    tufts   = { bg = 0xF6, ink = 0x99 },
     pebbles = { bg = 0xF0, ink = 0xA0 },
 }
 local FLOOR_ORDER = { "checker", "planks", "hatch", "dots", "grid", "plain" }
@@ -323,7 +323,7 @@ function Board:computeFloors()
             local bg = math.floor(math.max(0xC8, math.min(0xF4, 0xC8 + (lum - 135) * 0.5)))
             local kind, ink = self.floor[key], nil
             if kind == "waves" then bg = math.min(bg, 0xD6); ink = 0xFC
-            elseif kind == "tufts" then ink = bg - 0x48
+            elseif kind == "tufts" then bg = math.min(0xF8, bg + 0x10); ink = bg - 0x3A
             elseif kind == "pebbles" then ink = bg - 0x20
             elseif kind == "checker" then ink = bg - 0x12
             else ink = bg - 0x24 end
@@ -492,8 +492,8 @@ function Board:paintRug(bb, r, c, cx, cy, cs, ox, oy)
     end
 end
 
--- Each area's name goes at the bottom of the area, like on the site: the
--- lowest row whose run of squares is wide enough, else the widest run.
+-- Each area's name goes low in the area, like on the site: among the rows wide
+-- enough, the one where it hides fewest objects, then the lowest.
 function Board:computeRoomLabels()
     local p = self.puzzle
     self.room_label = {}
@@ -508,8 +508,21 @@ function Board:computeRoomLabels()
             if room then
                 local b = { r = r, c = c, span = run }
                 local need = textWidth(self.f_room_small, Puzzle.roomLabel(room), true) + self.thick + 4
-                local f = fits[cell.area]
-                if run * self.cell >= need and (not f or r > f.r or run > f.span) then fits[cell.area] = b end
+                if run * self.cell >= need then
+                    -- how many objects the name would sit on, in the middle of the run
+                    local n = math.min(run, math.ceil(need / self.cell))
+                    local from = c + math.floor((run - n) / 2)
+                    local hidden = 0
+                    for k = from, from + n - 1 do
+                        if (p.cells[r][k].obj or 0) ~= 0 then hidden = hidden + 1 end
+                    end
+                    b.hidden = hidden
+                    local f = fits[cell.area]
+                    -- fewest objects first, then the lowest row
+                    if not f or hidden < f.hidden or (hidden == f.hidden and (r > f.r or run > f.span)) then
+                        fits[cell.area] = b
+                    end
+                end
                 local w = widest[cell.area]
                 if not w or run >= w.span then widest[cell.area] = b end
             end
