@@ -373,4 +373,23 @@ function Store.clearState(id)
     Store.settings():flush()
 end
 
+--- Start every case over: boards and times go, the solved ticks stay.
+function Store.resetAll()
+    local s = Store.settings()
+    local ids = {}
+    for key, st in pairs(s.data) do
+        if key:sub(1, 6) == "state_" then ids[key] = st end
+    end
+    for key, st in pairs(ids) do
+        local done = type(st) == "table" and (st.done or (st.solved and (st.revealed and "revealed" or "solved")))
+        if done then
+            s:saveSetting(key, { placed = {}, marks = {}, notes = {}, solved = false,
+                elapsed = 0, hints_shown = 0, done = done })
+        else
+            s:delSetting(key)
+        end
+    end
+    s:flush()
+end
+
 return Store

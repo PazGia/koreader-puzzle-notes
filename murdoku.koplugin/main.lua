@@ -415,6 +415,19 @@ function Murdoku:refreshCatalog()
     end)
 end
 
+function Murdoku:confirmResetAll()
+    local ConfirmBox = require("ui/widget/confirmbox")
+    UIManager:show(ConfirmBox:new{
+        text = _("Restart all cases? Boards and times are cleared. Solved ticks are kept."),
+        ok_text = _("Restart"),
+        cancel_text = _("Cancel"),
+        ok_callback = function()
+            Store.resetAll()
+            self:updateMenu()
+        end,
+    })
+end
+
 function Murdoku:showListMenu()
     local dialog
     local show_retired = Store.getOption("show_retired", false)
@@ -470,6 +483,10 @@ function Murdoku:showListMenu()
         { { text = _("New random case…"), callback = function()
             UIManager:close(dialog)
             self:showRandomDialog()
+        end } },
+        { { text = _("Restart all cases"), callback = function()
+            UIManager:close(dialog)
+            self:confirmResetAll()
         end } },
         { { text = _("Source"), enabled = false } },
         source_row,

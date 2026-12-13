@@ -117,6 +117,14 @@ function Puzzle.parse(data, id, overlay, opts)
     local P = data.PROPERTIES or {}
     local flat = flatten(data)
     local esf = type(overlay) == "table" and flatten(overlay) or nil
+    -- The site's Spanish is from Spain: here a car is an "auto".
+    for k, v in pairs(esf or {}) do
+        if type(v) == "string" then
+            esf[k] = v:gsub("%f[%a]([Cc])oche(s?)%f[%A]", function(c, s)
+                return (c == "C" and "Auto" or "auto") .. s
+            end)
+        end
+    end
     if esf and next(esf) == nil then esf = nil end
     if opts and opts.auto_es and not esf then
         local okA, Auto = pcall(require, "murdoku_autoes")

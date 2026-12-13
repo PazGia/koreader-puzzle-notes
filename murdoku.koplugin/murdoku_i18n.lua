@@ -145,6 +145,9 @@ local ES = {
     ["Restart case"] = "Reiniciar caso",
     ["Clear the whole board and start this case again?"] = "¿Borrar todo el tablero y empezar este caso de nuevo?",
     ["Restart"] = "Reiniciar",
+    ["Restart all cases"] = "Reiniciar todos",
+    ["Restart all cases? Boards and times are cleared. Solved ticks are kept."] =
+        "¿Reiniciar todos los casos? Se borran los tableros y los tiempos. Los tildes de resueltos quedan.",
     ["Reveal solution"] = "Mostrar la solución",
     ["Show the full solution? This fills in the board."] = "¿Mostrar la solución completa? Esto completa el tablero.",
     ["Rotate screen"] = "Girar pantalla",
