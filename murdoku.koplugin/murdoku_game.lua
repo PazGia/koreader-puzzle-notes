@@ -125,7 +125,7 @@ function Game:buildLayout()
 
     local diff = self.entry and self.entry.difficulty and T(Store.DIFFICULTY_LABEL[self.entry.difficulty])
     -- one-line header: difficulty on the left, title and clock centred
-    local level = diff and TextWidget:new{ text = diff, face = Font:getFace("x_smallinfofont") }
+    local level = diff and TextWidget:new{ text = diff, face = Font:getFace("cfont", 14) }
     self.title_bar = TitleBar:new{
         width = sw,
         fullscreen = true,
@@ -134,7 +134,7 @@ function Game:buildLayout()
         title_h_padding = level and math.max(Size.padding.large,
             level:getSize().w + 2 * Size.padding.large - Screen:scaleBySize(34)) or nil,
         title_shrink_font_to_fit = true,
-        title_face = Font:getFace("cfont", 18),
+        title_face = Font:getFace("smalltfont", 19),
         title_top_padding = Screen:scaleBySize(6),
         bottom_v_padding = Screen:scaleBySize(6),
         with_bottom_line = true,
