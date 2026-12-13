@@ -180,7 +180,7 @@ function Game:buildLayout()
         if not general or #general == 0 then return nil, 0 end
         local text = table.concat(general, " ")
         local box = Cards.generalWidget(p, T("General: "), text, width)
-        return box, box:getSize().h + Size.padding.small
+        return box, box:getSize().h + (self.landscape and Size.padding.small or Size.padding.large)
     end
 
     -- The board and the general clue sit right against each other: the clue
@@ -189,7 +189,8 @@ function Game:buildLayout()
         local group = VerticalGroup:new{ align = "center" }
         table.insert(group, board_area)
         if box then
-            local gap = VerticalSpan:new{ width = Size.padding.small }
+            -- a bit of air between the map and a clue under it
+            local gap = VerticalSpan:new{ width = box_below and Size.padding.large or Size.padding.small }
             if box_below then
                 table.insert(group, gap)
                 table.insert(group, box)
@@ -209,21 +210,30 @@ function Game:buildLayout()
         local tb_h = self.button_table:getSize().h
         local general_box, general_h = generalBox(w)
         local room = body_h - tb_h - general_h
+        -- under a general clue the cards follow closely
+        local below = general_box and Size.padding.small or margin
+        local gaps = 2 * margin + below
         local board_max = math.floor(room * 0.6)
-        -- many suspects: a somewhat smaller board keeps them all on one page
-        local need = Cards.compactHeight(p, w, room - board_max - 3 * margin)
-        if need then
-            board_max = math.min(board_max, math.max(math.floor(room * 0.48), room - need - 3 * margin))
+        local paged = Cards.pagedHeight(p, w)
+        if paged then
+            -- the cards are on pages: the board takes all they don't need
+            board_max = math.max(math.floor(room * 0.48), room - paged - gaps)
+        else
+            -- many suspects: a somewhat smaller board keeps them all on one page
+            local need = Cards.compactHeight(p, w, room - board_max - gaps)
+            if need then
+                board_max = math.min(board_max, math.max(math.floor(room * 0.48), room - need - gaps))
+            end
         end
         self.board = Widgets.Board:new{ puzzle = p, game = self, width = w, height = board_max }
         local board_h = self.board.dimen.h
-        local panel_h = room - board_h - 3 * margin
+        local panel_h = room - board_h - gaps
         self.panel = Cards.SuspectPanel:new{ puzzle = p, game = self, width = w, height = panel_h }
         content = VerticalGroup:new{
             align = "center",
             VerticalSpan:new{ width = margin },
             stacked(general_box, CenterContainer:new{ dimen = Geom:new{ w = sw, h = board_h }, self.board }, true),
-            VerticalSpan:new{ width = margin },
+            VerticalSpan:new{ width = below },
             self.panel,
             VerticalSpan:new{ width = margin },
             self.button_table,

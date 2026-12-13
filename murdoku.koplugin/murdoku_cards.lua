@@ -95,6 +95,15 @@ local MIN_CARD, COMPACT_CARD, COMPACT_MIN = 72, 58, 30
 local INLINE_FROM, FACES_UP_TO = 10, 10
 -- with more than PAGE_ABOVE people, show PAGE_SIZE per page
 local PAGE_ABOVE, PAGE_SIZE = 13, 11
+-- held upright the cards go on pages sooner, which leaves room for the board
+local PORTRAIT_PAGE = 8
+
+-- pages are used above this many suspects, with this many on each
+local function pageLimits()
+    if Screen:getWidth() < Screen:getHeight() then return PORTRAIT_PAGE, PORTRAIT_PAGE end
+    return PAGE_ABOVE, PAGE_SIZE
+end
+
 
 local function columnsFor(width) return width >= Screen:scaleBySize(500) and 2 or 1 end
 
@@ -102,9 +111,16 @@ local function columnsFor(width) return width >= Screen:scaleBySize(500) and 2 o
 -- to show everyone on one page; nil when regular cards already fit.
 local function compactHeight(puzzle, width, height)
     local n, cols = #puzzle.suspects, columnsFor(width)
-    if n > PAGE_ABOVE then n = PAGE_SIZE end
+    local above, size = pageLimits()
+    if n > above then n = size end
     if n <= math.max(1, math.floor(height / Screen:scaleBySize(MIN_CARD))) * cols then return nil end
     return math.ceil(n / cols) * Screen:scaleBySize(COMPACT_CARD)
+end
+
+--- Height the panel wants when it is paged upright (nil otherwise).
+local function pagedHeight(puzzle, width)
+    if Screen:getWidth() >= Screen:getHeight() or #puzzle.suspects <= PORTRAIT_PAGE then return nil end
+    return Screen:scaleBySize(30) + math.ceil(PORTRAIT_PAGE / columnsFor(width)) * Screen:scaleBySize(COMPACT_CARD)
 end
 
 local SuspectPanel = InputContainer:extend{
@@ -137,12 +153,13 @@ function SuspectPanel:init()
         self.per_page = self.rows * self.cols
         self.pages = math.ceil(n / self.per_page)
     end
-    if n > PAGE_ABOVE then
+    local above, size = pageLimits()
+    if n > above then
         self.strip_h = Screen:scaleBySize(30)
         avail = self.height - self.strip_h
-        self.per_page = PAGE_SIZE
-        self.rows = math.ceil(PAGE_SIZE / self.cols)
-        self.pages = math.ceil(n / PAGE_SIZE)
+        self.per_page = size
+        self.rows = math.ceil(size / self.cols)
+        self.pages = math.ceil(n / size)
     end
     self.card_w = math.floor(self.width / self.cols)
     self.card_h = math.min(math.floor(avail / self.rows), Screen:scaleBySize(self.compact and 80 or 130))
@@ -456,24 +473,73 @@ Popup.onTapClose = Popup.close
 Popup.onHoldClose = Popup.close
 Popup.onClose = Popup.close
 
-local M = { SuspectPanel = SuspectPanel, compactHeight = compactHeight }
+local M = { SuspectPanel = SuspectPanel, compactHeight = compactHeight, pagedHeight = pagedHeight }
 
---- General clues above the board: plain text, only the label in bold.
+local function htmlEscape(s)
+    return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+end
+
+-- the whole general clue, in a box over the screen; any tap closes it
+local function showGeneral(label, text, at_y)
+    local sw, sh = Screen:getWidth(), Screen:getHeight()
+    local pad = Size.padding.large
+    local content = FrameContainer:new{
+        bordersize = Size.border.thick * 2, padding = pad, margin = 0, background = C.COLOR_WHITE,
+        TextBoxWidget:new{ text = label .. text, face = Font:getFace("cfont", 18),
+            width = sw - 6 * pad },
+    }
+    local sz = content:getSize()
+    UIManager:show(Popup:new{ content = content, pos_x = math.floor((sw - sz.w) / 2),
+        pos_y = math.max(0, math.min(at_y, sh - sz.h - pad)) })
+end
+
+--- General clues next to the board: plain text, only the label in bold, at
+-- most two lines. A longer one is cut with "…" and a tap shows all of it.
 function M.generalWidget(p, label, text, width)
     local f = Font:getFace("cfont", 15)
-    local probe = TextBoxWidget:new{ text = label .. text, face = f, width = math.floor(width * 0.95) }
-    local h = probe:getSize().h + math.floor(f.size * 0.4)
-    probe:free()
+    local px = math.floor(f.size)
     local ok, HtmlBoxWidget = pcall(require, "ui/widget/htmlboxwidget")
-    if ok then
-        local css = CLUE_CSS .. "body { text-align: center; }"
-        for _ = 1, 4 do
-            local wd = HtmlBoxWidget:new{ dimen = Geom:new{ w = width, h = h } }
-            if not pcall(wd.setContent, wd, "<p><b>" .. label .. "</b>" .. (text:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")) .. "</p>",
-                    css, math.floor(f.size)) then break end
-            if (wd.page_count or 1) <= 1 then return wd end
-            wd:free()
-            h = h + math.floor(f.size * 1.3)
+    local css = CLUE_CSS .. "body { text-align: center; }"
+    local function layout(html)
+        local wd = HtmlBoxWidget:new{ dimen = Geom:new{ w = width, h = px * 40 } }
+        if not pcall(wd.setContent, wd, html, css, px) then return nil end
+        return wd, wd:getSinglePageHeight() or px * 40
+    end
+    local function clueLayout(str)
+        return layout("<p><b>" .. label .. "</b>" .. htmlEscape(str) .. "</p>")
+    end
+    local probe, two
+    if ok then probe, two = layout("<p><b>Ág</b><br/>Ág</p>") end
+    if probe then
+        probe:free()
+        two = two + 2
+        local box, used = clueLayout(text)
+        local truncated = box and used > two
+        if truncated then
+            box:free()
+            local words = {}
+            for word in text:gmatch("%S+") do table.insert(words, word) end
+            local lo, hi = 1, #words -- most words that still fit
+            while lo < hi do
+                local mid = math.ceil((lo + hi) / 2)
+                local try, th = clueLayout(table.concat(words, " ", 1, mid) .. "…")
+                if try then try:free() end
+                if try and th <= two then lo = mid else hi = mid - 1 end
+            end
+            box, used = clueLayout((table.concat(words, " ", 1, lo):gsub("[%.,;:]+$", "")) .. "…")
+        end
+        if box then
+            box.dimen.h = used + math.floor(px * 0.15)
+            if not truncated then return box end
+            local holder = InputContainer:new{ dimen = Geom:new{ w = width, h = box.dimen.h }, box }
+            holder.ges_events = {
+                TapGeneral = { GestureRange:new{ ges = "tap", range = function() return holder.dimen end } },
+            }
+            holder.onTapGeneral = function()
+                showGeneral(label, text, holder.dimen.y)
+                return true
+            end
+            return holder
         end
     end
     return TextBoxWidget:new{ text = label .. text, face = f, width = width, alignment = "center" }
