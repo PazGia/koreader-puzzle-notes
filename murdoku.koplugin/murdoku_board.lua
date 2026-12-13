@@ -25,7 +25,7 @@ local Screen = Device.screen
 local C = Blitbuffer
 -- Squares nobody can stand on: dark fill, white icon/label. The fill is inset
 -- so the room's floor still shows around it.
-local BLOCKED = C.Color8(0x5E)
+local BLOCKED = C.Color8(0x77)
 
 -- Each area gets its own floor pattern, as on murdoku.com, so rooms can be told
 -- apart at a glance even in greys. Neighbouring areas never share a pattern.
