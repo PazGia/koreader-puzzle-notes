@@ -40,7 +40,11 @@ local FLOORS = {
     -- only for water and grass areas, so they read as what they are
     waves   = { bg = 0xEE, ink = 0xCC },
     tufts   = { bg = 0xEE, ink = 0x66 },
+    pebbles = { bg = 0xF0, ink = 0xA0 },
 }
+-- Trial of a livelier look (shaded drawings, a tone per area), on these cases
+-- only, keyed by the site's English title.
+local VIVO_CASES = { ["The Zoo"] = true }
 local FLOOR_ORDER = { "checker", "planks", "hatch", "dots", "grid", "plain" }
 -- murdoku.com texture ids -> the closest pattern
 local FLOOR_BY_TEXTURE = {
@@ -199,6 +203,7 @@ end
 -- site uses for that room when it is free, else the first one no neighbour has.
 function Board:computeFloors()
     local p = self.puzzle
+    self.vivo = VIVO_CASES[p.title_en] or false
     local neighbours = {}
     for r = 1, p.h do
         for c = 1, p.w do
@@ -248,6 +253,7 @@ function Board:computeFloors()
         if not pick then
             if want and not used[want] then pick = want else pick = first(used) or "plain" end
         end
+        if self.vivo and not natural and (room.texture == 2 or room.texture == 12) then natural = "pebbles" end
         self.floor[a] = natural or pick
     end
 
@@ -289,6 +295,24 @@ function Board:computeFloors()
             end
             self.floor[key], self.paint[key], self.patch[code] = natural, entry, key
         end
+    end
+
+    if self.vivo and not color then
+        -- each area in a grey as light or dark as its colour on the site
+        local function tone(key, hex)
+            local rr, gg, bb = hexColor(hex or "")
+            if not rr then return end
+            local lum = 0.3 * rr + 0.59 * gg + 0.11 * bb
+            local bg = math.floor(math.max(0xB4, math.min(0xF2, 0xB4 + (lum - 135) * 0.62)))
+            local kind, ink = self.floor[key], nil
+            if kind == "waves" then bg = math.min(bg, 0xD6); ink = 0xFC
+            elseif kind == "tufts" then ink = bg - 0x58
+            elseif kind == "pebbles" then ink = bg - 0x28
+            else ink = bg - 0x36 end
+            self.paint[key].bg, self.paint[key].ink = C.Color8(bg), C.Color8(ink)
+        end
+        for _, a in ipairs(areas) do tone(a, p.rooms[a].color) end
+        for code, key in pairs(self.patch) do tone(key, p.subrooms[code].color) end
     end
 end
 
@@ -378,6 +402,16 @@ function Board:paintFloor(bb, cell, cx, cy, cs, ox, oy, clip)
                 rect(x - math.floor(k * 0.7) - t, y - k, t, t)
                 rect(x + math.floor(k * 0.7) + t, y - k, t, t)
             end
+        end
+    elseif kind == "pebbles" then
+        -- rounded stones in three staggered rows
+        local t = math.max(1, math.floor(cs / 36))
+        for _, stone in ipairs({ { .04, .06, .40, .24 }, { .50, .03, .30, .28 }, { .84, .08, .14, .22 },
+                { .03, .38, .22, .26 }, { .31, .37, .42, .25 }, { .78, .39, .19, .24 },
+                { .06, .70, .36, .25 }, { .48, .68, .27, .28 }, { .80, .70, .17, .24 } }) do
+            local w, h = math.floor(stone[3] * cs), math.floor(stone[4] * cs)
+            local x, y = cx + math.floor(stone[1] * cs), cy + math.floor(stone[2] * cs)
+            bb:paintBorder(x, y, w, h, t, ink, math.floor(math.min(w, h) * 0.38))
         end
     elseif kind == "grid" then
         local s = cs / 2
@@ -491,6 +525,49 @@ end
 -- obstacles, black on light for things you can stand on). Falls back to the
 -- object's name if there is no icon.
 local lfs = require("libs/libkoreader-lfs")
+-- Tables of the livelier look: neighbouring squares make one top, as on the site.
+function Board:paintTable(bb, r, c, cx, cy, cs)
+    local p = self.puzzle
+    local area = p.cells[r][c].area
+    local function same(rr, cc)
+        local n = p.cells[rr] and p.cells[rr][cc]
+        return n and n.area == area and n.obj == p.cells[r][c].obj
+    end
+    local m = math.max(4, math.floor(cs * 0.11))
+    local e = math.max(2, math.floor(cs / 22))
+    local L, R = same(r, c - 1) and 0 or m, same(r, c + 1) and 0 or m
+    local Tp, B = same(r - 1, c) and 0 or m, same(r + 1, c) and 0 or m
+    local x, y, w, h = cx + L, cy + Tp, cs - L - R, cs - Tp - B
+    local top, side = C.Color8(0xE6), C.Color8(0x9A)
+    bb:paintRect(x, y, w, h, top)
+    if L > 0 then bb:paintRect(x, y, e, h, C.COLOR_BLACK) end
+    if R > 0 then bb:paintRect(x + w - e, y, e, h, C.COLOR_BLACK) end
+    if Tp > 0 then bb:paintRect(x, y, w, e, C.COLOR_BLACK) end
+    if B > 0 then
+        -- the front edge of the top, and a leg at each free corner
+        local th = math.max(3, math.floor(cs * 0.09))
+        bb:paintRect(x, y + h - th, w, th, side)
+        bb:paintRect(x, y + h - th, w, e, C.COLOR_BLACK)
+        bb:paintRect(x, y + h - e, w, e, C.COLOR_BLACK)
+        local lw, lh = math.max(3, math.floor(cs * 0.08)), m - 1
+        if L > 0 then bb:paintRect(x + e, y + h, lw, lh, C.COLOR_BLACK) end
+        if R > 0 then bb:paintRect(x + w - e - lw, y + h, lw, lh, C.COLOR_BLACK) end
+    end
+    -- the inner corner of an L
+    for _, v in ipairs({ -1, 1 }) do
+        for _, u in ipairs({ -1, 1 }) do
+            if same(r + v, c) and same(r, c + u) and not same(r + v, c + u) then
+                local px = u < 0 and cx or cx + cs - m
+                local py = v < 0 and cy or cy + cs - m
+                self:paintFloor(bb, p.cells[r][c], cx, cy, cs, self.ox, self.oy, { px, py, m, m })
+                bb:darkenRect(px, py, m, m, 0.16)
+                bb:paintRect(u < 0 and cx or cx + cs - m - e, v < 0 and cy + m or cy + cs - m - e, m + e, e, C.COLOR_BLACK)
+                bb:paintRect(u < 0 and cx + m or cx + cs - m - e, v < 0 and cy or cy + cs - m - e, e, m + e, C.COLOR_BLACK)
+            end
+        end
+    end
+end
+
 local ICON_DIR = (debug.getinfo(1, "S").source:match("^@(.*)/[^/]*$") or ".") .. "/icons/"
 
 function Board:icon(id, white, size)
@@ -499,6 +576,9 @@ function Board:icon(id, white, size)
     local w = self.icons[key]
     if w == nil then
         local fn = ICON_DIR .. (white and "w/" or "") .. id .. ".svg"
+        if self.vivo and lfs.attributes(ICON_DIR .. "vivo/" .. id .. ".svg", "mode") == "file" then
+            fn = ICON_DIR .. "vivo/" .. id .. ".svg"
+        end
         if lfs.attributes(fn, "mode") == "file" then
             local ImageWidget = require("ui/widget/imagewidget")
             w = ImageWidget:new{ file = fn, width = size, height = size, alpha = true, is_icon = true }
@@ -513,10 +593,11 @@ end
 function Board:paintObject(bb, id, obj, blocked, cx, cy, cs, marked)
     local pad = math.max(2, math.floor(cs * 0.08))
     local size = math.floor(cs * (blocked and 0.72 or 0.62))
+    if self.vivo then size = math.floor(cs * (blocked and 0.96 or 0.9)) end
     local img = self:icon(id, blocked, size)
     if img then
         local ix = math.floor(cx + (cs - size) / 2)
-        local iy = math.floor(cy + (cs - size) / 2 + (blocked and 0 or cs * 0.06))
+        local iy = math.floor(cy + (cs - size) / 2 + ((blocked or self.vivo) and 0 or cs * 0.06))
         img:paintTo(bb, ix, iy)
         if marked then bb:lightenRect(ix, iy, size, size, 0.65) end
         return
@@ -548,6 +629,7 @@ function Board:paintTo(bb, x, y)
     local state = g.state
     local cs = self.cell
     local ox, oy = x + self.label_w, y + self.label_h
+    self.ox, self.oy = ox, oy
     local opts = g.options
 
     bb:paintRect(x, y, self.dimen.w, self.dimen.h, C.COLOR_WHITE)
@@ -594,6 +676,9 @@ function Board:paintTo(bb, x, y)
             else
                 self:paintFloor(bb, cell, cx, cy, cs, ox, oy)
                 if big then -- nothing under it but the floor
+                elseif blocked and self.vivo then
+                    bb:darkenRect(cx, cy, cs, cs, 0.16) -- just a shade, like the site
+                    if cell.obj == 4 then self:paintTable(bb, r, c, cx, cy, cs) end
                 elseif blocked then
                     local m = math.max(3, math.floor(cs * 0.07))
                     bb:paintRect(cx + m, cy + m, cs - 2 * m, cs - 2 * m, BLOCKED)
@@ -604,7 +689,8 @@ function Board:paintTo(bb, x, y)
             end
 
             -- object
-            if obj and not big and not cell.void and not (who and not blocked) then
+            if obj and not big and not cell.void and not (who and not blocked)
+                    and not (self.vivo and cell.obj == 4) then
                 self:paintObject(bb, cell.obj, obj, blocked, cx, cy, cs, state.marks[k] and true)
             end
 
@@ -667,14 +753,14 @@ function Board:paintTo(bb, x, y)
                 if right.area ~= cell.area then
                     bb:paintRect(cx + cs - math.floor(self.thick / 2), cy, self.thick, cs, C.COLOR_BLACK)
                 elseif not (self:isRug(r, c) and self:isRug(r, c + 1)) then
-                    bb:paintRect(cx + cs, cy, self.thin, cs, C.COLOR_GRAY_9)
+                    bb:paintRect(cx + cs, cy, self.thin, cs, self.vivo and C.Color8(0x44) or C.COLOR_GRAY_9)
                 end
             end
             if below then
                 if below.area ~= cell.area then
                     bb:paintRect(cx, cy + cs - math.floor(self.thick / 2), cs, self.thick, C.COLOR_BLACK)
                 elseif not (self:isRug(r, c) and self:isRug(r + 1, c)) then
-                    bb:paintRect(cx, cy + cs, cs, self.thin, C.COLOR_GRAY_9)
+                    bb:paintRect(cx, cy + cs, cs, self.thin, self.vivo and C.Color8(0x44) or C.COLOR_GRAY_9)
                 end
             end
         end
@@ -693,8 +779,18 @@ function Board:paintTo(bb, x, y)
     -- one tile and one picture over all four squares, hiding the grid inside
     for _, b in ipairs(p.big or {}) do
         local x, y = ox + (b.c - 1) * cs, oy + (b.r - 1) * cs
-        local m = math.max(3, math.floor(cs * 0.07))
-        bb:paintRect(x + m, y + m, 2 * cs - 2 * m, 2 * cs - 2 * m, BLOCKED)
+        if self.vivo then
+            -- floor again over the grid lines inside, then the same shade
+            for dr = 0, 1 do
+                for dc = 0, 1 do
+                    self:paintFloor(bb, p.cells[b.r + dr][b.c + dc], x + dc * cs, y + dr * cs, cs, ox, oy)
+                end
+            end
+            bb:darkenRect(x, y, 2 * cs, 2 * cs, 0.16)
+        else
+            local m = math.max(3, math.floor(cs * 0.07))
+            bb:paintRect(x + m, y + m, 2 * cs - 2 * m, 2 * cs - 2 * m, BLOCKED)
+        end
         self:paintObject(bb, b.obj, Puzzle.objectInfo(b.obj), true, x, y, 2 * cs)
     end
 

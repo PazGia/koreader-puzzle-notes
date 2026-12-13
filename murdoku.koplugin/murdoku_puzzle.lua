@@ -148,6 +148,7 @@ function Puzzle.parse(data, id, overlay, opts)
         version = v2 and 2 or 1,
         title = trim(flat.title_en_) ~= "" and trim(flat.title_en_) or (id or "Untitled"),
         spanish = esf ~= nil,
+        title_en = trim(flat.title_en_), -- the game may show a translated title
         title_display = esf and trim(esf.title_es_) ~= "" and trim(esf.title_es_) or nil,
         creator = trim(flat.creator_ or flat.creator),
         difficulty = int(P.difficulty),
