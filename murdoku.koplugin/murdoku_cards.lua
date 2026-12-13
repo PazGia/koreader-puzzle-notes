@@ -351,6 +351,7 @@ function SuspectPanel:clueWidget(i, clue, w, h, max_size, named)
     if wd then return wd end
     local ok, HtmlBoxWidget = pcall(require, "ui/widget/htmlboxwidget")
     if ok then
+        local tag -- the initial, for the black box painted over it
         for size = max_size, 7, -1 do
             local face = Font:getFace("cfont", size)
             local px = math.floor(face.size)
@@ -360,8 +361,10 @@ function SuspectPanel:clueWidget(i, clue, w, h, max_size, named)
                 local name, initial = s.name, s.name:sub(1, 1)
                 local rest = name:sub(2)
                 if initial:upper() ~= s.letter then initial, rest = s.letter, " " .. name end
-                open = string.format('<p><b><span style="background-color: %s; color: %s">&#8201;%s&#8201;</span>%s:</b> ',
-                    placed and "#cccccc" or "#000000", placed and "#000000" or "#ffffff", initial, rest)
+                -- older KOReader can't colour behind inline text, so the box
+                -- is painted by us, over an initial set between thin spaces
+                open = string.format("<p><b>&#8201;%s&#8201;%s:</b> ", initial, rest)
+                tag = { text = "\226\128\137" .. initial .. "\226\128\137", face = face, px = px }
             end
             -- lay it out on a tall page first, to measure the real height
             local box = HtmlBoxWidget:new{ dimen = Geom:new{ w = w, h = h * 4 + px * 8 } }
@@ -371,6 +374,19 @@ function SuspectPanel:clueWidget(i, clue, w, h, max_size, named)
                 box.dimen.h = math.min(h, used + math.floor(px * 0.12))
                 wd = box
                 wd.text_size = size
+                if tag then
+                    local letter = TextWidget:new{ text = tag.text, face = tag.face, bold = true,
+                        fgcolor = placed and C.COLOR_BLACK or C.COLOR_WHITE }
+                    local ground = placed and C.COLOR_LIGHT_GRAY or C.COLOR_BLACK
+                    local paintText = box.paintTo
+                    box.paintTo = function(this, bb, x, y)
+                        paintText(this, bb, x, y)
+                        local size_ = letter:getSize()
+                        local line = math.floor(tag.px * 1.15)
+                        bb:paintRect(x, y, size_.w, line, ground)
+                        letter:paintTo(bb, x, y + math.floor((line - size_.h) / 2))
+                    end
+                end
                 break
             end
             box:free()
