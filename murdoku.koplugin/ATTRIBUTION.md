@@ -49,3 +49,7 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 **Apache-2.0** (Material Design Icons): https://www.apache.org/licenses/LICENSE-2.0
 
 **CC BY 3.0** (game-icons.net): https://creativecommons.org/licenses/by/3.0/
+
+## Restyled copies
+
+The files in `icons/vivo/` that end in `<!--restyled-->` are the icons above with our changes (grey fill, dark outline, a small margin). Each keeps its original author and licence.

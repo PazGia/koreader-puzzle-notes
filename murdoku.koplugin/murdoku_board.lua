@@ -42,9 +42,6 @@ local FLOORS = {
     tufts   = { bg = 0xEE, ink = 0x66 },
     pebbles = { bg = 0xF0, ink = 0xA0 },
 }
--- Trial of a livelier look (shaded drawings, a tone per area), on these cases
--- only, keyed by the site's English title.
-local VIVO_CASES = { ["The Zoo"] = true }
 local FLOOR_ORDER = { "checker", "planks", "hatch", "dots", "grid", "plain" }
 -- murdoku.com texture ids -> the closest pattern
 local FLOOR_BY_TEXTURE = {
@@ -222,7 +219,7 @@ end
 -- site uses for that room when it is free, else the first one no neighbour has.
 function Board:computeFloors()
     local p = self.puzzle
-    self.vivo = VIVO_CASES[p.title_en] or false
+    self.vivo = true -- the lively style, on every case
     self.mirror = self.vivo and mirroredAnimals(p) or {}
     local neighbours = {}
     for r = 1, p.h do
@@ -708,7 +705,7 @@ function Board:paintTo(bb, x, y)
                 self:paintFloor(bb, cell, cx, cy, cs, ox, oy)
                 if big then -- nothing under it but the floor
                 elseif blocked and self.vivo then
-                    bb:darkenRect(cx, cy, cs, cs, 0.16) -- just a shade, like the site
+                    bb:darkenRect(cx, cy, cs, cs, 0.22) -- just a shade, like the site
                     if cell.obj == 4 then self:paintTable(bb, r, c, cx, cy, cs) end
                 elseif blocked then
                     local m = math.max(3, math.floor(cs * 0.07))
@@ -783,7 +780,7 @@ function Board:paintTo(bb, x, y)
                     self:paintFloor(bb, p.cells[b.r + dr][b.c + dc], x + dc * cs, y + dr * cs, cs, ox, oy)
                 end
             end
-            bb:darkenRect(x, y, 2 * cs, 2 * cs, 0.16)
+            bb:darkenRect(x, y, 2 * cs, 2 * cs, 0.22)
         else
             local m = math.max(3, math.floor(cs * 0.07))
             bb:paintRect(x + m, y + m, 2 * cs - 2 * m, 2 * cs - 2 * m, BLOCKED)
