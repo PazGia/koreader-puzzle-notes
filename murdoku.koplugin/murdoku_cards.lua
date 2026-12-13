@@ -480,7 +480,8 @@ local function showGeneral(label, text, at_y)
 end
 
 --- General clues next to the board: plain text, only the label in bold, at
--- most three lines. A longer one is cut with "…" and a tap shows all of it.
+-- most three lines (two with the screen
+--- turned). A longer one is cut with "…" and a tap shows all of it.
 function M.generalWidget(p, label, text, width)
     local f = Font:getFace("cfont", 13)
     local px = math.floor(f.size)
@@ -494,8 +495,9 @@ function M.generalWidget(p, label, text, width)
     local function clueLayout(str)
         return layout("<p><b>" .. label .. "</b>" .. htmlEscape(str) .. "</p>")
     end
-    local probe, two -- height of the most lines it may take (three)
-    if ok then probe, two = layout("<p><b>Ág</b><br/>Ág<br/>Ág</p>") end
+    local probe, two -- height of the most lines it may take
+    local lines = Screen:getWidth() > Screen:getHeight() and 2 or 3
+    if ok then probe, two = layout("<p><b>Ág</b>" .. string.rep("<br/>Ág", lines - 1) .. "</p>") end
     if probe then
         probe:free()
         two = two + 2
