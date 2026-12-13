@@ -600,6 +600,15 @@ function Board:icon(id, white, size, mirror)
             local other = ICON_DIR .. "vivo/" .. id .. "_m.svg"
             if mirror and lfs.attributes(other, "mode") == "file" then fn = other end
         end
+        if self.vivo then
+            -- pictures the player keeps on the device, outside the plugin, win
+            local own = require("datastorage"):getDataDir() .. "/murdoku-dibujos/" .. id
+            if mirror and lfs.attributes(own .. "_m.png", "mode") == "file" then
+                fn = own .. "_m.png"
+            elseif lfs.attributes(own .. ".png", "mode") == "file" then
+                fn = own .. ".png"
+            end
+        end
         if lfs.attributes(fn, "mode") == "file" then
             local ImageWidget = require("ui/widget/imagewidget")
             w = ImageWidget:new{ file = fn, width = size, height = size, alpha = true, is_icon = true }
