@@ -209,7 +209,7 @@ function SuspectPanel:build()
         left = CenterContainer:new{ dimen = Geom:new{ w = col_w, h = inner_h }, left }
         local text_w = w - 2 * bw - 2 * pad - col_w - Size.padding.default
         local clue = Puzzle.clueText(s)
-        if pos then clue = clue .. string.format(" [R%d\u{00A0}C%d]", pos[1], pos[2]) end
+        if pos then clue = clue .. string.format(" [%s%d\u{00A0}C%d]", T.rowLetter(), pos[1], pos[2]) end
         local body = CenterContainer:new{ dimen = Geom:new{ w = text_w, h = inner_h },
             self:clueWidget(i, clue, text_w, inner_h) }
         local card = FrameContainer:new{
@@ -245,7 +245,7 @@ function SuspectPanel:compactCard(i)
     -- column is wide and short, so many suspects get "Name: clue"
     local upright = Screen:getWidth() < Screen:getHeight()
     local clue = Puzzle.clueText(s)
-    if pos then clue = clue .. string.format(" [R%d\u{00A0}C%d]", pos[1], pos[2]) end
+    if pos then clue = clue .. string.format(" [%s%d\u{00A0}C%d]", T.rowLetter(), pos[1], pos[2]) end
     local row = HorizontalGroup:new{ align = "top", HorizontalSpan:new{ width = mark_w } }
     local n = #self.puzzle.suspects
     local function centred(width, widget)
@@ -640,7 +640,7 @@ function M.showCellCard(p, r, c, rect, occupant)
     end
     local texts = VerticalGroup:new{ align = "left",
         TextWidget:new{ text = name, face = Font:getFace("cfont", 22), bold = true },
-        TextWidget:new{ text = area .. string.format("R%d C%d", r, c), face = Font:getFace("cfont", 17),
+        TextWidget:new{ text = area .. string.format("%s%d C%d", T.rowLetter(), r, c), face = Font:getFace("cfont", 17),
             fgcolor = C.COLOR_DARK_GRAY },
     }
     if can ~= "" then

@@ -30,6 +30,9 @@ end
 
 function I.es() return I.lang() == "es" end
 
+-- letter before a row number: "F" de fila, "R" for row
+function I.rowLetter() return I.es() and "F" or "R" end
+
 local ES = {
     -- case list (main.lua)
     ["%d cases · %d solved"] = "%d casos · %d resueltos",
@@ -163,7 +166,7 @@ local ES = {
     ["The victim"] = "La víctima",
     ["Woman"] = "Mujer",
     ["Man"] = "Hombre",
-    ["  ·  placed at R%d C%d"] = "  ·  en R%d C%d",
+    ["  ·  placed at R%d C%d"] = "  ·  en F%d C%d",
     ["Not part of the scene"] = "Fuera de la escena",
     [" on a carpet"] = " sobre una alfombra",
     ["Carpet"] = "Alfombra",

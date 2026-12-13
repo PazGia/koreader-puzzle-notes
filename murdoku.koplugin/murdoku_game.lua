@@ -255,6 +255,12 @@ function Game:buildLayout()
         local general_box, general_h = generalBox(math.min(sw - panel_min - 3 * margin,
             body_h - margin - Screen:scaleBySize(40)))
         local board_h = body_h - margin - general_h
+        -- a square board stopped by the width leaves a gap below: give it
+        -- that width, as long as the cards stay readable
+        local spare = board_h - (sw - panel_min - 3 * margin)
+        if spare > 0 then
+            panel_min = math.max(math.floor(sw * 0.33), panel_min - spare)
+        end
         self.board = Widgets.Board:new{ puzzle = p, game = self,
             width = sw - panel_min - 3 * margin, height = board_h }
         local left_w = math.max(self.board.dimen.w, general_box and general_box:getSize().w or 0)

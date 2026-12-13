@@ -9,6 +9,7 @@ crisp on e-ink.
 local Blitbuffer = require("ffi/blitbuffer")
 local Device = require("device")
 local Font = require("ui/font")
+local T = require("murdoku_i18n")
 local TextWidget = require("ui/widget/textwidget")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
@@ -123,7 +124,7 @@ local Board = InputContainer:extend{
 
 function Board:init()
     local p = self.puzzle
-    -- Edge labels read "R1".."Rn" down the side and "C1".."Cn" across the top.
+    -- Edge labels read "F1".."Fn" ("R" in English) down the side and "C1".."Cn" across the top.
     local lsz = math.floor(math.min(self.width, self.height) * 0.022)
     lsz = math.max(lsz, Screen:scaleBySize(8))
     -- keep "C16" inside its column on big boards
@@ -132,7 +133,7 @@ function Board:init()
     self.f_label = face("NotoSans-Regular.ttf", lsz)
     local lh = self.f_label.ftsize:getHeightAndAscender()
     self.label_h = lh
-    self.label_w = textWidth(self.f_label, "R" .. p.h) + math.floor(lsz * 0.35)
+    self.label_w = textWidth(self.f_label, T.rowLetter() .. p.h) + math.floor(lsz * 0.35)
     local cell = math.floor(math.min(
         (self.width - self.label_w) / p.w,
         (self.height - self.label_h) / p.h))
@@ -456,7 +457,7 @@ function Board:paintTo(bb, x, y)
         drawCentered(bb, self.f_label, "C" .. c, ox + (c - 0.5) * cs, y + self.label_h * 0.45, C.COLOR_GRAY_3)
     end
     for r = 1, p.h do
-        drawCentered(bb, self.f_label, "R" .. r, x + (self.label_w - self.thick) / 2, oy + (r - 0.5) * cs, C.COLOR_GRAY_3)
+        drawCentered(bb, self.f_label, T.rowLetter() .. r, x + (self.label_w - self.thick) / 2, oy + (r - 0.5) * cs, C.COLOR_GRAY_3)
     end
 
     local occupant = {}
