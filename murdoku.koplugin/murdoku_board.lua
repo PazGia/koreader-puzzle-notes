@@ -654,7 +654,7 @@ function Board:paintTo(bb, x, y)
     local in_big = {}
     for _, b in ipairs(p.big or {}) do
         for dr = 0, 1 do
-            for dc = 0, 1 do in_big[(b.r + dr) .. "," .. (b.c + dc)] = true end
+            for dc = 0, 1 do in_big[(b.r + dr) .. "," .. (b.c + dc)] = b end
         end
     end
 
@@ -742,40 +742,6 @@ function Board:paintTo(bb, x, y)
         end
     end
 
-    -- grid lines: thin inside areas, thick between areas
-    for r = 1, p.h do
-        for c = 1, p.w do
-            local cell = p.cells[r][c]
-            local cx, cy = ox + (c - 1) * cs, oy + (r - 1) * cs
-            local right = p.cells[r][c + 1]
-            local below = p.cells[r + 1] and p.cells[r + 1][c]
-            if right then
-                if right.area ~= cell.area then
-                    bb:paintRect(cx + cs - math.floor(self.thick / 2), cy, self.thick, cs, C.COLOR_BLACK)
-                elseif not (self:isRug(r, c) and self:isRug(r, c + 1)) then
-                    bb:paintRect(cx + cs, cy, self.thin, cs, self.vivo and C.Color8(0x44) or C.COLOR_GRAY_9)
-                end
-            end
-            if below then
-                if below.area ~= cell.area then
-                    bb:paintRect(cx, cy + cs - math.floor(self.thick / 2), cs, self.thick, C.COLOR_BLACK)
-                elseif not (self:isRug(r, c) and self:isRug(r + 1, c)) then
-                    bb:paintRect(cx, cy + cs, cs, self.thin, self.vivo and C.Color8(0x44) or C.COLOR_GRAY_9)
-                end
-            end
-        end
-    end
-    -- fix the little gaps where thick lines cross
-    for r = 1, p.h - 1 do
-        for c = 1, p.w - 1 do
-            local tl, tr = p.cells[r][c].area, p.cells[r][c + 1].area
-            local bl, br = p.cells[r + 1][c].area, p.cells[r + 1][c + 1].area
-            if tl ~= tr or bl ~= br or tl ~= bl or tr ~= br then
-                bb:paintRect(ox + c * cs - math.floor(self.thick / 2), oy + r * cs - math.floor(self.thick / 2),
-                    self.thick, self.thick, C.COLOR_BLACK)
-            end
-        end
-    end
     -- one tile and one picture over all four squares, hiding the grid inside
     for _, b in ipairs(p.big or {}) do
         local x, y = ox + (b.c - 1) * cs, oy + (b.r - 1) * cs
@@ -794,6 +760,42 @@ function Board:paintTo(bb, x, y)
         self:paintObject(bb, b.obj, Puzzle.objectInfo(b.obj), true, x, y, 2 * cs)
     end
 
+    -- grid lines: thin inside areas, thick between areas
+    for r = 1, p.h do
+        for c = 1, p.w do
+            local cell = p.cells[r][c]
+            local cx, cy = ox + (c - 1) * cs, oy + (r - 1) * cs
+            local right = p.cells[r][c + 1]
+            local below = p.cells[r + 1] and p.cells[r + 1][c]
+            if right then
+                local same_big = in_big[r .. "," .. c] and in_big[r .. "," .. c] == in_big[r .. "," .. (c + 1)]
+                if right.area ~= cell.area then
+                    bb:paintRect(cx + cs - math.floor(self.thick / 2), cy, self.thick, cs, C.COLOR_BLACK)
+                elseif not same_big and not (self:isRug(r, c) and self:isRug(r, c + 1)) then
+                    bb:paintRect(cx + cs, cy, self.thin, cs, self.vivo and C.Color8(0x44) or C.COLOR_GRAY_9)
+                end
+            end
+            if below then
+                local same_big = in_big[r .. "," .. c] and in_big[r .. "," .. c] == in_big[(r + 1) .. "," .. c]
+                if below.area ~= cell.area then
+                    bb:paintRect(cx, cy + cs - math.floor(self.thick / 2), cs, self.thick, C.COLOR_BLACK)
+                elseif not same_big and not (self:isRug(r, c) and self:isRug(r + 1, c)) then
+                    bb:paintRect(cx, cy + cs, cs, self.thin, self.vivo and C.Color8(0x44) or C.COLOR_GRAY_9)
+                end
+            end
+        end
+    end
+    -- fix the little gaps where thick lines cross
+    for r = 1, p.h - 1 do
+        for c = 1, p.w - 1 do
+            local tl, tr = p.cells[r][c].area, p.cells[r][c + 1].area
+            local bl, br = p.cells[r + 1][c].area, p.cells[r + 1][c + 1].area
+            if tl ~= tr or bl ~= br or tl ~= bl or tr ~= br then
+                bb:paintRect(ox + c * cs - math.floor(self.thick / 2), oy + r * cs - math.floor(self.thick / 2),
+                    self.thick, self.thick, C.COLOR_BLACK)
+            end
+        end
+    end
     -- windows / doors: draw a white gap with a thin line across thick walls
     for key, kind in pairs(p.windows_h) do
         local r, c = key:match("(%d+),(%d+)")
