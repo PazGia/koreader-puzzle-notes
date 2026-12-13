@@ -717,7 +717,9 @@ function Toolbar:paintTo(bb, x, y)
         if active then
             bb:paintRect(bx, y + gap, w, h, C.COLOR_BLACK)
         else
-            bb:paintBorder(bx, y + gap, w, h, Size.border.thin, enabled and C.COLOR_BLACK or C.COLOR_GRAY_9)
+            -- the page button stands out with a heavier frame
+            local frame = it.text and Size.border.thick * 2 or Size.border.thin
+            bb:paintBorder(bx, y + gap, w, h, frame, enabled and C.COLOR_BLACK or C.COLOR_GRAY_9)
         end
         if it.text then
             local t = TextWidget:new{ text = it.text(), face = Font:getFace("cfont", 15), bold = true }

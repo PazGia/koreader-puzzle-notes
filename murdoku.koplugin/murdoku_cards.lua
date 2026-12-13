@@ -99,14 +99,14 @@ local PAGE_ABOVE, PAGE_SIZE = 12, 12
 -- held upright the cards go on pages sooner, which leaves room for the board
 local PORTRAIT_PAGE = 10
 -- upright, a card only needs room for a short two or three line clue
-local PORTRAIT_CARD = 49
-local BIG_CASE, BIG_PAGE = 13, 10
+local PORTRAIT_CARD = 62 -- face, name and two lines of clue
+local BIG_PAGE = 8
 
 -- pages are used above this many suspects, with this many on each
 local function pageLimits(n)
     if Screen:getWidth() < Screen:getHeight() then
-        -- on the biggest boards the map comes first: a row of cards less
-        return PORTRAIT_PAGE, n >= BIG_CASE and BIG_PAGE or PORTRAIT_PAGE
+        -- once they need pages, fewer per page keep the board big
+        return PORTRAIT_PAGE, BIG_PAGE
     end
     return PAGE_ABOVE, PAGE_SIZE
 end
@@ -127,8 +127,8 @@ end
 --- Height the panel wants when it is paged upright (nil otherwise).
 local function pagedHeight(puzzle, width)
     if Screen:getWidth() >= Screen:getHeight() or #puzzle.suspects <= 8 then return nil end
-    local _, size = pageLimits(#puzzle.suspects)
-    local n = math.min(#puzzle.suspects, size)
+    local above, size = pageLimits(#puzzle.suspects)
+    local n = #puzzle.suspects > above and size or #puzzle.suspects
     return math.ceil(n / columnsFor(width)) * Screen:scaleBySize(PORTRAIT_CARD)
 end
 
@@ -241,7 +241,10 @@ function SuspectPanel:compactCard(i)
     local inner_h = h - 2 * bw - 2 * pad
     -- room for the ♀/♂ mark in the top left corner
     local mark_w = Screen:scaleBySize(13)
-    local one_line = #self.puzzle.suspects > FACES_UP_TO
+    -- held upright every card is face, name and clue below; turned, the
+    -- column is wide and short, so many suspects get "Name: clue"
+    local upright = Screen:getWidth() < Screen:getHeight()
+    local one_line = not upright and #self.puzzle.suspects > FACES_UP_TO
     local clue = Puzzle.clueText(s)
     if pos then clue = clue .. string.format(" [R%d\u{00A0}C%d]", pos[1], pos[2]) end
     local row = HorizontalGroup:new{ align = "top", HorizontalSpan:new{ width = mark_w } }
@@ -257,9 +260,16 @@ function SuspectPanel:compactCard(i)
         table.insert(row, centred(text_w, self:clueWidget(i, clue, text_w, inner_h, 13, true)))
     else
         local text_w = w - 2 * bw - 2 * pad - mark_w - fsz - gap
-        table.insert(row, centred(fsz, faceImage(s, fsz)))
+        -- the face a bit higher and further left, by the woman / man mark
+        row[1].width = mark_w - Screen:scaleBySize(2)
+        text_w = text_w + Screen:scaleBySize(2)
+        local rise = math.min(Screen:scaleBySize(6), inner_h - fsz)
+        table.insert(row, VerticalGroup:new{
+            VerticalSpan:new{ width = math.max(0, math.floor((inner_h - fsz - rise) / 2)) },
+            faceImage(s, fsz),
+        })
         table.insert(row, HorizontalSpan:new{ width = gap })
-        if n >= INLINE_FROM or (n > 8 and Screen:getWidth() < Screen:getHeight()) then
+        if n >= INLINE_FROM and not upright then
             table.insert(row, centred(text_w, self:clueWidget(i, clue, text_w, inner_h, 13, true)))
         else
             local head = nameBadge(s, self.f_badge, pos ~= nil, text_w)
