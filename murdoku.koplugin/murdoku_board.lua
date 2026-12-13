@@ -320,12 +320,13 @@ function Board:computeFloors()
             local rr, gg, bb = hexColor(hex or "")
             if not rr then return end
             local lum = 0.3 * rr + 0.59 * gg + 0.11 * bb
-            local bg = math.floor(math.max(0xB4, math.min(0xF2, 0xB4 + (lum - 135) * 0.62)))
+            local bg = math.floor(math.max(0xC8, math.min(0xF4, 0xC8 + (lum - 135) * 0.5)))
             local kind, ink = self.floor[key], nil
             if kind == "waves" then bg = math.min(bg, 0xD6); ink = 0xFC
-            elseif kind == "tufts" then ink = bg - 0x58
-            elseif kind == "pebbles" then ink = bg - 0x28
-            else ink = bg - 0x36 end
+            elseif kind == "tufts" then ink = bg - 0x48
+            elseif kind == "pebbles" then ink = bg - 0x20
+            elseif kind == "checker" then ink = bg - 0x12
+            else ink = bg - 0x24 end
             self.paint[key].bg, self.paint[key].ink = C.Color8(bg), C.Color8(ink)
         end
         for _, a in ipairs(areas) do tone(a, p.rooms[a].color) end
@@ -491,29 +492,33 @@ function Board:paintRug(bb, r, c, cx, cy, cs, ox, oy)
     end
 end
 
--- Each area's name is written at its top-left cell, spanning the run of
--- same-area cells to the right.
+-- Each area's name goes at the bottom of the area, like on the site: the
+-- lowest row whose run of squares is wide enough, else the widest run.
 function Board:computeRoomLabels()
-    -- Each area's name goes at the start of its widest horizontal run of
-    -- squares (topmost, then leftmost on ties), so long names get room.
     local p = self.puzzle
     self.room_label = {}
-    local best = {}
+    local fits, widest = {}, {}
     for r = 1, p.h do
         local c = 1
         while c <= p.w do
             local cell = p.cells[r][c]
             local run = 1
             while c + run <= p.w and p.cells[r][c + run].area == cell.area do run = run + 1 end
-            if not cell.void and p.rooms[cell.area] then
-                local b = best[cell.area]
-                if not b or run > b.span then best[cell.area] = { r = r, c = c, span = run } end
+            local room = not cell.void and p.rooms[cell.area]
+            if room then
+                local b = { r = r, c = c, span = run }
+                local need = textWidth(self.f_room_small, Puzzle.roomLabel(room), true) + self.thick + 4
+                local f = fits[cell.area]
+                if run * self.cell >= need and (not f or r > f.r or run > f.span) then fits[cell.area] = b end
+                local w = widest[cell.area]
+                if not w or run >= w.span then widest[cell.area] = b end
             end
             c = c + run
         end
     end
     self.under_label = {}
-    for area, b in pairs(best) do
+    for area, w in pairs(widest) do
+        local b = fits[area] or w
         self.room_label[b.r .. "," .. b.c] = { name = Puzzle.roomLabel(p.rooms[area]), span = b.span }
         for c = b.c, b.c + b.span - 1 do self.under_label[b.r .. "," .. c] = true end
     end
@@ -587,9 +592,9 @@ end
 
 local ICON_DIR = (debug.getinfo(1, "S").source:match("^@(.*)/[^/]*$") or ".") .. "/icons/"
 
-function Board:icon(id, white, size, mirror)
+function Board:icon(id, white, size, mirror, height)
     self.icons = self.icons or {}
-    local key = id .. (white and "w" or "b") .. size .. (mirror and "m" or "")
+    local key = id .. (white and "w" or "b") .. size .. "x" .. (height or size) .. (mirror and "m" or "")
     local w = self.icons[key]
     if w == nil then
         local fn = ICON_DIR .. (white and "w/" or "") .. id .. ".svg"
@@ -609,7 +614,7 @@ function Board:icon(id, white, size, mirror)
         end
         if lfs.attributes(fn, "mode") == "file" then
             local ImageWidget = require("ui/widget/imagewidget")
-            w = ImageWidget:new{ file = fn, width = size, height = size, alpha = true, is_icon = true }
+            w = ImageWidget:new{ file = fn, width = size, height = height or size, alpha = true, is_icon = true }
         else
             w = false
         end
@@ -681,11 +686,14 @@ function Board:paintTo(bb, x, y)
 
     local in_big = {}
     for _, b in ipairs(p.big or {}) do
-        for dr = 0, 1 do
-            for dc = 0, 1 do in_big[(b.r + dr) .. "," .. (b.c + dc)] = b end
+        for dr = 0, b.h - 1 do
+            for dc = 0, b.w - 1 do in_big[(b.r + dr) .. "," .. (b.c + dc)] = b end
         end
     end
 
+    -- floors and objects first, then the multi-square pictures, then the
+    -- player's marks on top of everything
+    for pass = 1, 2 do
     for r = 1, p.h do
         for c = 1, p.w do
             local cell = p.cells[r][c]
@@ -698,12 +706,13 @@ function Board:paintTo(bb, x, y)
             -- tile inset in it, so the room still reads around obstacles
             local obj = Puzzle.objectInfo(cell.obj)
             local blocked = not cell.void and not standable
-            local big = in_big[k] -- drawn once, after the grid
+            local big = in_big[k] -- drawn once, after the single squares
+            if pass == 1 then
             if cell.void then
                 bb:paintRect(cx, cy, cs, cs, C.COLOR_GRAY_2)
             else
                 self:paintFloor(bb, cell, cx, cy, cs, ox, oy)
-                if big then -- nothing under it but the floor
+                if big and blocked then -- nothing under it but the floor
                 elseif blocked and self.vivo then
                     bb:darkenRect(cx, cy, cs, cs, 0.22) -- just a shade, like the site
                     if cell.obj == 4 then self:paintTable(bb, r, c, cx, cy, cs) end
@@ -722,7 +731,7 @@ function Board:paintTo(bb, x, y)
                 self:paintObject(bb, cell.obj, obj, blocked, cx, cy, cs, state.marks[k] and true, self.mirror[k])
             end
 
-            -- player marks
+            else -- player marks
             if who then
                 local s = p.suspects[who]
                 local box = math.floor(cs * 0.72)
@@ -759,7 +768,7 @@ function Board:paintTo(bb, x, y)
                         local h = self.f_note.ftsize:getHeightAndAscender()
                         local ny = cy + math.floor(cs * 0.06) + math.floor(self.thick / 2)
                         -- below an X, or under an area name, the notes go at the bottom
-                        if state.marks[k] or (opts.room_names and self.under_label[k]) then
+                        if state.marks[k] and not (opts.room_names and self.under_label[k]) then
                             ny = cy + cs - h - math.floor(cs * 0.04)
                         end
                         bb:paintRect(math.floor(cx + (cs - w) / 2) - 2, ny, w + 4, h, C.COLOR_WHITE)
@@ -767,29 +776,48 @@ function Board:paintTo(bb, x, y)
                     end
                 end
             end
+            end -- pass
         end
     end
-
-    -- one tile and one picture over all four squares, hiding the grid inside
+    if pass == 1 then
+    -- one picture over all the squares it takes
     for _, b in ipairs(p.big or {}) do
         local x, y = ox + (b.c - 1) * cs, oy + (b.r - 1) * cs
-        if self.vivo then
-            -- floor again over the grid lines inside, then the same shade
-            for dr = 0, 1 do
-                for dc = 0, 1 do
-                    self:paintFloor(bb, p.cells[b.r + dr][b.c + dc], x + dc * cs, y + dr * cs, cs, ox, oy)
+        local info = Puzzle.objectInfo(b.obj)
+        if not Puzzle.standable(p, b.r, b.c) then
+            if self.vivo then
+                -- floor again over the whole block, then the same shade
+                for dr = 0, b.h - 1 do
+                    for dc = 0, b.w - 1 do
+                        self:paintFloor(bb, p.cells[b.r + dr][b.c + dc], x + dc * cs, y + dr * cs, cs, ox, oy)
+                    end
+                end
+                bb:darkenRect(x, y, b.w * cs, b.h * cs, 0.22)
+            else
+                local m = math.max(3, math.floor(cs * 0.07))
+                bb:paintRect(x + m, y + m, b.w * cs - 2 * m, b.h * cs - 2 * m, BLOCKED)
+            end
+        end
+        if b.w == b.h then
+            -- a touch over its squares, like on the site; the walls go on top
+            local over = self.vivo and math.floor(cs * 0.1) or 0
+            self:paintObject(bb, b.obj, info, true, x - over, y - over, b.w * (cs + over), nil,
+                self.mirror[b.r .. "," .. b.c])
+        else
+            local m = math.max(1, math.floor(cs * 0.04))
+            local img = self:icon(b.obj, false, b.w * cs - 2 * m, false, b.h * cs - 2 * m)
+            if img then img:paintTo(bb, x + m, y + m) end
+            for dr = 0, b.h - 1 do
+                for dc = 0, b.w - 1 do
+                    if state.marks[(b.r + dr) .. "," .. (b.c + dc)] then
+                        bb:lightenRect(x + dc * cs, y + dr * cs, cs, cs, 0.65)
+                    end
                 end
             end
-            bb:darkenRect(x, y, 2 * cs, 2 * cs, 0.22)
-        else
-            local m = math.max(3, math.floor(cs * 0.07))
-            bb:paintRect(x + m, y + m, 2 * cs - 2 * m, 2 * cs - 2 * m, BLOCKED)
         end
-        -- a touch over its four squares, like on the site; the walls go on top
-            local over = self.vivo and math.floor(cs * 0.1) or 0
-            self:paintObject(bb, b.obj, Puzzle.objectInfo(b.obj), true, x - over, y - over, 2 * (cs + over), nil,
-                self.mirror[b.r .. "," .. b.c])
     end
+    end
+    end -- both passes
 
     -- grid lines: thin inside areas, thick between areas
     for r = 1, p.h do
@@ -875,7 +903,8 @@ function Board:paintTo(bb, x, y)
             for n, text in ipairs(lines) do
                 if text ~= "" then
                     local w = textWidth(font, text, true)
-                    local y = ly + (n - 1) * h
+                    local lx = math.floor(cx + (info.span * cs - w) / 2)
+                    local y = cy + cs - math.floor(self.thick / 2) - (#lines - n + 1) * h + 1
                     -- white on black, like the site's bold outlined room names
                     local padx = math.max(3, math.floor(h * 0.25))
                     bb:paintRect(lx - padx, y, w + 2 * padx, h, C.COLOR_BLACK)

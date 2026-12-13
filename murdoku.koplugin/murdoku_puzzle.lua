@@ -178,13 +178,22 @@ function Puzzle.parse(data, id, overlay, opts)
             objs[r][c] = int(flat[key("room_objects", r - 1, c - 1)]) or 0
         end
     end
-    -- big animals are one picture over their four squares, not one per square
+    -- things that take several squares are one picture over all of them:
+    -- big = { r=, c=, obj=, w=, h= } at the top-left one, when the others are empty
     p.big = {}
-    for r = 1, H - 1 do
-        for c = 1, W - 1 do
+    for r = 1, H do
+        for c = 1, W do
             local g = objs[r][c]
-            if BIG2X2[g] and objs[r][c + 1] == 0 and objs[r + 1][c] == 0 and objs[r + 1][c + 1] == 0 then
-                table.insert(p.big, { r = r, c = c, obj = g })
+            local w = (RIGHT2[g] and 3) or ((RIGHT1[g] or BIG2X2[g]) and 2) or 1
+            local h = (DOWN1[g] or BIG2X2[g]) and 2 or 1
+            if (w > 1 or h > 1) and r + h - 1 <= H and c + w - 1 <= W then
+                local free = true
+                for dr = 0, h - 1 do
+                    for dc = 0, w - 1 do
+                        if (dr > 0 or dc > 0) and objs[r + dr][c + dc] ~= 0 then free = false end
+                    end
+                end
+                if free then table.insert(p.big, { r = r, c = c, obj = g, w = w, h = h }) end
             end
         end
     end
