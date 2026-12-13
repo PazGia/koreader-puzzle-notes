@@ -91,8 +91,9 @@ end
 -- paging when everyone doesn't fit.
 local function CARD_GAP() return math.max(1, math.floor(Size.padding.small / 2)) end
 local MIN_CARD, COMPACT_CARD, COMPACT_MIN = 72, 58, 30
--- from INLINE_FROM people on, compact cards read "Name: clue" in one paragraph;
-local INLINE_FROM = 10
+-- up to NAME_UNDER_UP_TO people the name goes under the face; with more,
+-- compact cards put it over the clue (upright) or read "Name: clue" (turned)
+local NAME_UNDER_UP_TO = 10
 -- with more than PAGE_ABOVE people, show PAGE_SIZE per page
 local PAGE_ABOVE, PAGE_SIZE = 12, 12
 -- held upright the cards go on pages sooner, which leaves room for the board
@@ -250,30 +251,44 @@ function SuspectPanel:compactCard(i)
     local function centred(width, widget)
         return CenterContainer:new{ dimen = Geom:new{ w = width, h = inner_h }, widget }
     end
-    local fsz = math.max(10, math.min(inner_h, Screen:scaleBySize(34)))
-    local text_w = w - 2 * bw - 2 * pad - mark_w - fsz - gap
-    -- the face a bit higher and further left, by the woman / man mark
-    local nudge = upright and Screen:scaleBySize(2) or 0
-    row[1].width = mark_w - nudge
-    text_w = text_w + nudge
-    local rise = math.min(Screen:scaleBySize(6), inner_h - fsz)
-    table.insert(row, VerticalGroup:new{
-        VerticalSpan:new{ width = math.max(0, math.floor((inner_h - fsz - rise) / 2)) },
-        faceImage(s, fsz),
-    })
-    table.insert(row, HorizontalSpan:new{ width = gap })
-    if n >= INLINE_FROM and not upright then
-        table.insert(row, centred(text_w, self:clueWidget(i, clue, text_w, inner_h, 13, true)))
+    if n <= NAME_UNDER_UP_TO then
+        -- face with the name under it, clue at the side; the face takes what
+        -- the name leaves, and a long clue gets a smaller type
+        local col_w = self:nameColumnWidth(w)
+        local head = nameBadge(s, self.f_badge, pos ~= nil, col_w)
+        local face_sz = math.max(10, math.min(col_w, inner_h - head:getSize().h))
+        -- the mark sits in the corner, beside the face
+        row[1].width = math.max(Screen:scaleBySize(3), mark_w - math.floor((col_w - face_sz) / 2))
+        local clue_w = w - 2 * bw - 2 * pad - row[1].width - col_w - gap * 2
+        table.insert(row, centred(col_w, VerticalGroup:new{ align = "center", faceImage(s, face_sz), head }))
+        table.insert(row, HorizontalSpan:new{ width = gap * 2 })
+        table.insert(row, centred(clue_w, self:clueWidget(i, clue, clue_w, inner_h, 13)))
     else
-        local head = nameBadge(s, self.f_badge, pos ~= nil, text_w)
-        local body = self:clueWidget(i, clue, text_w, inner_h - head:getSize().h, 13)
-        if (body.text_size or 13) < 11 then
-            -- a long clue would get tiny under the name: run it after the name
-            body = self:clueWidget(i, clue, text_w, inner_h, 13, true)
+        local fsz = math.max(10, math.min(inner_h, Screen:scaleBySize(34)))
+        local text_w = w - 2 * bw - 2 * pad - mark_w - fsz - gap
+        -- the face a bit higher and further left, by the woman / man mark
+        local nudge = upright and Screen:scaleBySize(2) or 0
+        row[1].width = mark_w - nudge
+        text_w = text_w + nudge
+        local rise = math.min(Screen:scaleBySize(6), inner_h - fsz)
+        table.insert(row, VerticalGroup:new{
+            VerticalSpan:new{ width = math.max(0, math.floor((inner_h - fsz - rise) / 2)) },
+            faceImage(s, fsz),
+        })
+        table.insert(row, HorizontalSpan:new{ width = gap })
+        if not upright then
+            table.insert(row, centred(text_w, self:clueWidget(i, clue, text_w, inner_h, 13, true)))
         else
-            body = VerticalGroup:new{ align = "left", head, body }
+            local head = nameBadge(s, self.f_badge, pos ~= nil, text_w)
+            local body = self:clueWidget(i, clue, text_w, inner_h - head:getSize().h, 13)
+            if (body.text_size or 13) < 11 then
+                -- a long clue would get tiny under the name: run it after the name
+                body = self:clueWidget(i, clue, text_w, inner_h, 13, true)
+            else
+                body = VerticalGroup:new{ align = "left", head, body }
+            end
+            table.insert(row, centred(text_w, body))
         end
-        table.insert(row, centred(text_w, body))
     end
     return FrameContainer:new{
         width = w, height = h, bordersize = bw, padding = pad, margin = 0,
@@ -281,6 +296,19 @@ function SuspectPanel:compactCard(i)
         background = C.COLOR_WHITE,
         row,
     }
+end
+
+-- Same for the low cards, where the names are in smaller type.
+function SuspectPanel:nameColumnWidth(w)
+    if self.name_w then return self.name_w end
+    local widest = 0
+    for _, s in ipairs(self.puzzle.suspects) do
+        local hg = nameBadge(s, self.f_badge, false)
+        widest = math.max(widest, hg:getSize().w)
+        hg:free()
+    end
+    self.name_w = math.floor(math.min(math.max(widest, Screen:scaleBySize(36)), w * 0.32))
+    return self.name_w
 end
 
 -- Same width for every card's face/name column, so the clues line up.
