@@ -492,46 +492,27 @@ function Board:paintRug(bb, r, c, cx, cy, cs, ox, oy)
     end
 end
 
--- Each area's name goes low in the area, like on the site: among the rows wide
--- enough, the one where it hides fewest objects, then the lowest.
+-- Each area's name goes at the start of its widest horizontal run of squares
+-- (topmost, then leftmost on ties), so long names get room.
 function Board:computeRoomLabels()
     local p = self.puzzle
     self.room_label = {}
-    local fits, widest = {}, {}
+    local best = {}
     for r = 1, p.h do
         local c = 1
         while c <= p.w do
             local cell = p.cells[r][c]
             local run = 1
             while c + run <= p.w and p.cells[r][c + run].area == cell.area do run = run + 1 end
-            local room = not cell.void and p.rooms[cell.area]
-            if room then
-                local b = { r = r, c = c, span = run }
-                local need = textWidth(self.f_room_small, Puzzle.roomLabel(room), true) + self.thick + 4
-                if run * self.cell >= need then
-                    -- how many objects the name would sit on, in the middle of the run
-                    local n = math.min(run, math.ceil(need / self.cell))
-                    local from = c + math.floor((run - n) / 2)
-                    local hidden = 0
-                    for k = from, from + n - 1 do
-                        if (p.cells[r][k].obj or 0) ~= 0 then hidden = hidden + 1 end
-                    end
-                    b.hidden = hidden
-                    local f = fits[cell.area]
-                    -- fewest objects first, then the lowest row
-                    if not f or hidden < f.hidden or (hidden == f.hidden and (r > f.r or run > f.span)) then
-                        fits[cell.area] = b
-                    end
-                end
-                local w = widest[cell.area]
-                if not w or run >= w.span then widest[cell.area] = b end
+            if not cell.void and p.rooms[cell.area] then
+                local b = best[cell.area]
+                if not b or run > b.span then best[cell.area] = { r = r, c = c, span = run } end
             end
             c = c + run
         end
     end
     self.under_label = {}
-    for area, w in pairs(widest) do
-        local b = fits[area] or w
+    for area, b in pairs(best) do
         self.room_label[b.r .. "," .. b.c] = { name = Puzzle.roomLabel(p.rooms[area]), span = b.span }
         for c = b.c, b.c + b.span - 1 do self.under_label[b.r .. "," .. c] = true end
     end
@@ -781,7 +762,7 @@ function Board:paintTo(bb, x, y)
                         local h = self.f_note.ftsize:getHeightAndAscender()
                         local ny = cy + math.floor(cs * 0.06) + math.floor(self.thick / 2)
                         -- below an X, or under an area name, the notes go at the bottom
-                        if state.marks[k] and not (opts.room_names and self.under_label[k]) then
+                        if state.marks[k] or (opts.room_names and self.under_label[k]) then
                             ny = cy + cs - h - math.floor(cs * 0.04)
                         end
                         bb:paintRect(math.floor(cx + (cs - w) / 2) - 2, ny, w + 4, h, C.COLOR_WHITE)
@@ -916,8 +897,7 @@ function Board:paintTo(bb, x, y)
             for n, text in ipairs(lines) do
                 if text ~= "" then
                     local w = textWidth(font, text, true)
-                    local lx = math.floor(cx + (info.span * cs - w) / 2)
-                    local y = cy + cs - math.floor(self.thick / 2) - (#lines - n + 1) * h + 1
+                    local y = ly + (n - 1) * h
                     -- white on black, like the site's bold outlined room names
                     local padx = math.max(3, math.floor(h * 0.25))
                     bb:paintRect(lx - padx, y, w + 2 * padx, h, C.COLOR_BLACK)
