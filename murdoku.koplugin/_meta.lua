@@ -2,5 +2,5 @@ local _ = require("gettext")
 return {
     fullname = _("Murdoku"),
     description = _([[Logic puzzles for KOReader.]]),
-    version = "1.4.7",
+    version = "1.4.6",
 }

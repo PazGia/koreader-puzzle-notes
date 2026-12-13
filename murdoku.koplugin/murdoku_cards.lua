@@ -168,8 +168,6 @@ function SuspectPanel:build()
     local p, g = self.puzzle, self.game
     local gap = Size.padding.small
     self.cards = {}
-    self.truncated = {}
-    if g.selected ~= self.full_hidden then self.full_hidden = nil end
     local first = (self.page - 1) * self.per_page + 1
     for i = first, math.min(#p.suspects, first + self.per_page - 1) do
         if self.compact then
@@ -194,9 +192,9 @@ function SuspectPanel:build()
         left = CenterContainer:new{ dimen = Geom:new{ w = col_w, h = inner_h }, left }
         local text_w = w - 2 * bw - 2 * pad - col_w - Size.padding.default
         local clue = Puzzle.clueText(s)
-        local suffix = pos and string.format(" [R%d\u{00A0}C%d]", pos[1], pos[2]) or ""
+        if pos then clue = clue .. string.format(" [R%d\u{00A0}C%d]", pos[1], pos[2]) end
         local body = CenterContainer:new{ dimen = Geom:new{ w = text_w, h = inner_h },
-            self:clueWidget(i, clue, text_w, inner_h, 14, false, suffix) }
+            self:clueWidget(i, clue, text_w, inner_h) }
         local card = FrameContainer:new{
             width = w, height = h, bordersize = bw, padding = pad, margin = 0,
             color = selected and C.COLOR_BLACK or C.COLOR_DARK_GRAY,
@@ -228,7 +226,7 @@ function SuspectPanel:compactCard(i)
     local mark_w = Screen:scaleBySize(13)
     local one_line = #self.puzzle.suspects > FACES_UP_TO
     local clue = Puzzle.clueText(s)
-    local suffix = pos and string.format(" [R%d\u{00A0}C%d]", pos[1], pos[2]) or ""
+    if pos then clue = clue .. string.format(" [R%d\u{00A0}C%d]", pos[1], pos[2]) end
     local row = HorizontalGroup:new{ align = "top", HorizontalSpan:new{ width = mark_w } }
     local n = #self.puzzle.suspects
     local function centred(width, widget)
@@ -239,20 +237,19 @@ function SuspectPanel:compactCard(i)
         -- one extra space between the ♀/♂ mark and the name
         row[1].width = mark_w + Screen:scaleBySize(4)
         local text_w = w - 2 * bw - 2 * pad - row[1].width
-        table.insert(row, centred(text_w, self:clueWidget(i, clue, text_w, inner_h, 13, true, suffix)))
+        table.insert(row, centred(text_w, self:clueWidget(i, clue, text_w, inner_h, 13, true)))
     else
         local text_w = w - 2 * bw - 2 * pad - mark_w - fsz - gap
         table.insert(row, centred(fsz, faceImage(s, fsz)))
         table.insert(row, HorizontalSpan:new{ width = gap })
         if n >= INLINE_FROM then
-            table.insert(row, centred(text_w, self:clueWidget(i, clue, text_w, inner_h, 13, true, suffix)))
+            table.insert(row, centred(text_w, self:clueWidget(i, clue, text_w, inner_h, 13, true)))
         else
             local head = nameBadge(s, self.f_badge, pos ~= nil, text_w)
-            local body = self:clueWidget(i, clue, text_w, inner_h - head:getSize().h, 13, false, suffix)
-            if body.truncated or (body.text_size or 13) < 12 then
-                -- only one readable line fits under the name: run a long
-                -- clue after the name instead, which gives it two
-                body = self:clueWidget(i, clue, text_w, inner_h, 13, true, suffix)
+            local body = self:clueWidget(i, clue, text_w, inner_h - head:getSize().h, 13)
+            if (body.text_size or 13) < 11 then
+                -- a long clue would get tiny under the name: run it after the name
+                body = self:clueWidget(i, clue, text_w, inner_h, 13, true)
             else
                 body = VerticalGroup:new{ align = "left", head, body }
             end
@@ -290,129 +287,50 @@ body { margin: 0; padding: 0; line-height: 1.15; text-align: left; font-family: 
 p { margin: 0; text-indent: 0; orphans: 1; widows: 1; }
 ]]
 
--- A clue with bold keywords, at most two lines on a card (`full` lifts that),
--- at the largest size up to max_size whose two lines fit in h. Longer clues
--- are cut at a word and end in "…"; tapping the card shows the whole text.
+-- The clue at the largest size (up to max_size) at which all of it fits in
+-- w x h; the widget is only as tall as its text, so it can be centred.
 -- With `named`, the paragraph starts with the suspect's name (boxed initial).
-function SuspectPanel:clueWidget(i, clue, w, h, max_size, named, suffix, full)
+function SuspectPanel:clueWidget(i, clue, w, h, max_size, named)
+    max_size = max_size or 14
     local s = self.puzzle.suspects[i]
     local placed = self.game.state.placed[i] ~= nil
-    suffix = suffix or ""
     self.clue_cache = self.clue_cache or {}
-    self.two_lines = self.two_lines or {}
-    local key = table.concat({ i, w, h, max_size, named and tostring(placed) or "", tostring(full), clue, suffix }, ":")
+    local key = table.concat({ i, w, h, max_size, named and tostring(placed) or "", clue }, ":")
     local wd = self.clue_cache[key]
-    if wd then
-        if not full then self.truncated[i] = wd.truncated end
-        return wd
-    end
+    if wd then return wd end
     local ok, HtmlBoxWidget = pcall(require, "ui/widget/htmlboxwidget")
     if ok then
         for size = max_size, 7, -1 do
-            local skip = false
             local face = Font:getFace("cfont", size)
             local px = math.floor(face.size)
-            -- measure what two lines really take at this size
-            local two = self.two_lines[size]
-            if not two then
-                local probe = HtmlBoxWidget:new{ dimen = Geom:new{ w = w, h = px * 12 } }
-                if not pcall(probe.setContent, probe, "<p><b>Ág</b><br/>Ág</p>", CLUE_CSS, px) then break end
-                two = (probe:getSinglePageHeight() or math.ceil(px * 2.8)) + 2
-                probe:free()
-                self.two_lines[size] = two
+            local open = "<p>"
+            if named then
+                -- "Name: clue", with the initial boxed like on the other cards
+                local name, initial = s.name, s.name:sub(1, 1)
+                local rest = name:sub(2)
+                if initial:upper() ~= s.letter then initial, rest = s.letter, " " .. name end
+                open = string.format('<p><b><span style="background-color: %s; color: %s">&#8201;%s&#8201;</span>%s:</b> ',
+                    placed and "#cccccc" or "#000000", placed and "#000000" or "#ffffff", initial, rest)
             end
-            do
-                local open = "<p>"
-                if named then
-                    -- "Name: clue", with the initial boxed like on the other cards
-                    local name, initial = s.name, s.name:sub(1, 1)
-                    local rest = name:sub(2)
-                    if initial:upper() ~= s.letter then initial, rest = s.letter, " " .. name end
-                    open = string.format('<p><b><span style="background-color: %s; color: %s">&#8201;%s&#8201;</span>%s:</b> ',
-                        placed and "#cccccc" or "#000000", placed and "#000000" or "#ffffff", initial, rest)
-                end
-                -- lay it out on a tall page and measure the real height
-                local function layout(text)
-                    local box = HtmlBoxWidget:new{ dimen = Geom:new{ w = w, h = h * 4 + px * 12 } }
-                    if not pcall(box.setContent, box, open .. Parse.html(self.puzzle, text) .. "</p>", CLUE_CSS, px) then
-                        return nil
-                    end
-                    return box, box:getSinglePageHeight() or (h * 5)
-                end
-                local box, used = layout(clue .. suffix)
-                if not box then break end
-                -- done if it all fits; else cut it, if two lines fit at this size
-                local fits = full or used <= math.min(h, two)
-                if not fits and two > h and size > 7 then
-                    box:free()
-                    skip = true
-                end
-                local truncated = false
-                if not fits and not skip then
-                    box:free()
-                    truncated = true
-                    local words = {}
-                    for word in clue:gmatch("%S+") do table.insert(words, word) end
-                    local lo, hi = 1, #words -- most words that still fit
-                    while lo < hi do
-                        local mid = math.ceil((lo + hi) / 2)
-                        local try, th = layout(table.concat(words, " ", 1, mid) .. "…" .. suffix)
-                        if try then try:free() end
-                        if try and th <= math.min(h, two) then lo = mid else hi = mid - 1 end
-                    end
-                    box, used = layout((table.concat(words, " ", 1, lo):gsub("[%.,;:]+$", "")) .. "…" .. suffix)
-                    if not box then break end
-                end
-                if not skip then
-                    box.dimen.h = math.min(full and used + px or h, used + math.floor(px * 0.12))
-                    wd = box
-                    wd.truncated = truncated
-                    wd.text_size = size
-                    break
-                end
+            -- lay it out on a tall page first, to measure the real height
+            local box = HtmlBoxWidget:new{ dimen = Geom:new{ w = w, h = h * 4 + px * 8 } }
+            if not pcall(box.setContent, box, open .. Parse.html(self.puzzle, clue) .. "</p>", CLUE_CSS, px) then break end
+            local used = box:getSinglePageHeight() or (h + 1)
+            if used <= h or size == 7 then
+                box.dimen.h = math.min(h, used + math.floor(px * 0.12))
+                wd = box
+                wd.text_size = size
+                break
             end
+            box:free()
         end
     end
     if not wd then
-        wd = TextBoxWidget:new{ text = (named and (s.name .. ": ") or "") .. clue .. suffix,
-            face = Font:getFace("cfont", 10), width = w, height = h, height_overflow_show_ellipsis = true }
+        wd = TextBoxWidget:new{ text = (named and (s.name .. ": ") or "") .. clue, face = Font:getFace("cfont", 10),
+            width = w, height = h, height_overflow_show_ellipsis = true }
     end
     self.clue_cache[key] = wd
-    if not full then self.truncated[i] = wd.truncated end
     return wd
-end
-
--- The whole clue of the selected suspect, floating over the cards next to
--- theirs, when the card had to cut it.
-function SuspectPanel:paintFullClue(bb, x, y)
-    self.full_rect = nil
-    local i = self.game.selected
-    if not i or i == self.full_hidden or not self.truncated[i] then return end
-    local card
-    for _, r in ipairs(self.rects) do if r.i == i then card = r end end
-    if not card then return end
-    local s = self.puzzle.suspects[i]
-    local pos = self.game.state.placed[i]
-    local gap = Size.padding.small
-    local pad = Size.padding.large
-    local bw = Size.border.thick * 2
-    local w = self.width - 2 * gap
-    local inner_w = w - 2 * bw - 2 * pad
-    local suffix = pos and string.format(" [R%d\u{00A0}C%d]", pos[1], pos[2]) or ""
-    local box = FrameContainer:new{
-        width = w, bordersize = bw, padding = pad, margin = 0,
-        background = C.COLOR_WHITE, color = C.COLOR_BLACK,
-        VerticalGroup:new{ align = "left",
-            nameBadge(s, Font:getFace("cfont", 17), pos ~= nil, inner_w),
-            VerticalSpan:new{ width = gap },
-            self:clueWidget(i, Puzzle.clueText(s), inner_w, self.height, 16, false, suffix, true),
-        },
-    }
-    local h = box:getSize().h
-    local by = card.y + card.h + 2 * gap -- below the card, or above if no room
-    if by + h > y + self.height then by = math.max(y, card.y - 2 * gap - h) end
-    box:paintTo(bb, x + gap, by)
-    self.full_rect = { x = x + gap, y = by, w = w, h = h }
 end
 
 function SuspectPanel:paintTo(bb, x, y)
@@ -450,7 +368,6 @@ function SuspectPanel:paintTo(bb, x, y)
         end
         self.rects[k] = { i = c.i, x = cx, y = cy, w = self.card_w - 2 * gap, h = self.card_h - 2 * gap }
     end
-    self:paintFullClue(bb, x, y)
 end
 
 function SuspectPanel:hit(pos)
@@ -470,13 +387,6 @@ function SuspectPanel:turn(delta)
 end
 
 function SuspectPanel:onTapPanel(_, ges)
-    local f = self.full_rect
-    if f and ges.pos.x >= f.x and ges.pos.x < f.x + f.w and ges.pos.y >= f.y and ges.pos.y < f.y + f.h then
-        -- tapping the full clue just puts it away
-        self.full_hidden, self.full_rect = self.game.selected, nil
-        UIManager:setDirty(self.game, function() return "ui", self.dimen end)
-        return true
-    end
     local i = self:hit(ges.pos)
     if i then
         self.game:onSuspectTap(i)
