@@ -64,6 +64,8 @@ local function fmtTime(secs)
     return string.format("%d:%02d", m, s)
 end
 
+local GC_PAUSE = 110
+
 local Game = InputContainer:extend{
     puzzle = nil,
     entry = nil,      -- catalogue entry (title, difficulty...)
@@ -860,6 +862,10 @@ function Game:onResume()
 end
 
 function Game:onCloseWidget()
+    if self.gc_pause then
+        collectgarbage("setpause", self.gc_pause)
+        self.gc_pause = nil
+    end
     -- the rendered clues hold memory outside Lua: give it back right away
     for _, widget in pairs(self.panel and self.panel.clue_cache or {}) do
         if widget.free then pcall(widget.free, widget) end
@@ -869,6 +875,11 @@ function Game:onCloseWidget()
 end
 
 function Game:onShow()
+    -- The Kindle has very little free memory: while playing, start cleaning up
+    -- as soon as Lua grows a bit (by default it waits until it doubles).
+    if not self.gc_pause then
+        self.gc_pause = collectgarbage("setpause", GC_PAUSE)
+    end
     UIManager:setDirty(self, "full")
     if not Store.getOption("seen_quick_tips", false) then
         Store.setOption("seen_quick_tips", true)
